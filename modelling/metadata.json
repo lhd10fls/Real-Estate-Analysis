@@ -1,5 +1,5 @@
 {
-  "name": "Random Forest",
+  "name": "RF 75% + XGB 25%",
   "features": [
     "area",
     "front_width",
@@ -14,15 +14,15 @@
   ],
   "target": "asking_price_billion_vnd",
   "returns_original_price": true,
-  "baseline": false,
-  "params": {
-    "regressor__model__max_features": 1.0,
-    "regressor__model__min_samples_leaf": 2
+  "weights": {
+    "rf": 0.75,
+    "xgb": 0.25
   },
   "versions": {
     "pandas": "2.3.3",
     "numpy": "2.2.6",
     "scikit-learn": "1.7.2",
+    "xgboost": "3.4.1",
     "joblib": "1.6.0",
     "streamlit": "1.65.0",
     "plotly": "7.1.0",

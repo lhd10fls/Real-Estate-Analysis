@@ -1,11 +1,10 @@
 from pathlib import Path
-import json
 import joblib
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import streamlit as st
-from ml_pipeline import FEATURES, NUMERIC
+from ml_pipeline import FEATURES
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT/'data'/'processed'
@@ -18,13 +17,11 @@ def data():
 
 
 @st.cache_resource
-def artifact():
+def artifact(model_version):
     return joblib.load(ROOT/'modelling'/'model.joblib')
 
 
 def predict(model, frame):
-    if model['baseline']:
-        return model['model'].predict(np.zeros((len(frame),1)))
     return model['model'].predict(frame[FEATURES])
 
 
@@ -32,7 +29,12 @@ st.set_page_config(page_title='Bất động sản Việt Nam', layout='wide')
 st.title('Bất động sản Việt Nam')
 if not (DATA/'canonical_all.csv').exists() or not (ROOT/'modelling'/'model.joblib').exists():
     st.error('Chưa có dữ liệu hoặc mô hình đã huấn luyện. Vui lòng chạy train.py trước.'); st.stop()
-d = data(); model = artifact()
+d = data()
+model_version = (ROOT/'modelling'/'model.joblib').stat().st_mtime_ns
+model = artifact(model_version)
+if st.session_state.get('model_version') != model_version:
+    st.session_state.pop('batch', None)
+    st.session_state['model_version'] = model_version
 st.caption('Giá chào bán · Đơn vị: tỷ VND · Dữ liệu lịch sử từ tin đăng')
 cities = sorted(d.city_province.dropna().unique())
 selected_city = st.sidebar.multiselect('Tỉnh / thành phố', cities)
@@ -89,7 +91,7 @@ with tab_eda:
             st.map(coords.rename(columns={'latitude':'lat','longitude':'lon'}))
 with tab_model:
     st.subheader(model['name'])
-    st.caption('Chọn bằng MAE cross-validation theo nhóm; chỉ số test tính trên giá gốc. Không phải tỷ lệ dự đoán đúng.')
+    st.caption('Tổ hợp 75% Random Forest và 25% XGBoost. MAE và RMSE tính bằng tỷ đồng; within_20_fraction là tỷ lệ tin có dự đoán lệch tối đa 20% giá chào.')
     st.dataframe(pd.read_csv(REPORT/'metrics.csv'), hide_index=True)
     st.image(str(REPORT/'test_diagnostics.png'))
     st.dataframe(pd.read_csv(REPORT/'segment_errors.csv'), hide_index=True)

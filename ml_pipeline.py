@@ -3,8 +3,10 @@ import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer, TransformedTargetRegressor
 from sklearn.impute import SimpleImputer
+from sklearn.ensemble import RandomForestRegressor, VotingRegressor
+from xgboost import XGBRegressor
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import FunctionTransformer, OneHotEncoder, StandardScaler
+from sklearn.preprocessing import FunctionTransformer, OneHotEncoder
 
 NUMERIC = ['area', 'front_width', 'n_bedrooms', 'n_bathrooms', 'n_floors']
 CATEGORICAL = ['city_province', 'district', 'property_type', 'legal', 'interior']
@@ -30,10 +32,8 @@ def prepare_inputs(frame):
     return x
 
 
-def make_model(estimator, scale=False):
+def make_component(estimator):
     numeric = [('impute', SimpleImputer(strategy='median', add_indicator=True, keep_empty_features=True))]
-    if scale:
-        numeric.append(('scale', StandardScaler()))
     pre = ColumnTransformer([
         ('numeric', Pipeline(numeric), NUMERIC),
         ('categorical', Pipeline([
@@ -42,3 +42,15 @@ def make_model(estimator, scale=False):
     pipeline = Pipeline([('input', FunctionTransformer(prepare_inputs)),
                          ('preprocess', pre), ('model', estimator)])
     return TransformedTargetRegressor(regressor=pipeline, func=np.log1p, inverse_func=np.expm1)
+
+
+MODEL_NAME = 'RF 75% + XGB 25%'
+
+
+def make_model():
+    forest = RandomForestRegressor(n_estimators=160, random_state=42, n_jobs=4)
+    boosting = XGBRegressor(n_estimators=800, learning_rate=0.03, max_depth=5,
+                            objective='reg:squarederror', tree_method='hist',
+                            random_state=42, n_jobs=4)
+    return VotingRegressor([('rf', make_component(forest)), ('xgb', make_component(boosting))],
+                           weights=[0.75, 0.25])

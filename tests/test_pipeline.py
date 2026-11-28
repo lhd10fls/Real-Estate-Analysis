@@ -4,7 +4,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import Ridge
-from ml_pipeline import FEATURES, make_model, prepare_inputs
+from ml_pipeline import FEATURES, make_component, prepare_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -14,7 +14,7 @@ class PipelineTests(unittest.TestCase):
         x=pd.read_csv(ROOT/'data/processed/X_train.csv')[FEATURES].head(50)
         y=pd.read_csv(ROOT/'data/processed/y_train.csv').price.head(50)
         x.loc[x.index[:5],'front_width']=np.nan
-        model=make_model(Ridge(solver='lsqr',alpha=10),True).fit(x,y)
+        model=make_component(Ridge(solver='lsqr',alpha=10)).fit(x,y)
         imputer=model.regressor_.named_steps['preprocess'].named_transformers_['numeric'].named_steps['impute']
         before=imputer.statistics_.copy()
         unseen=x.iloc[:1].copy();unseen['city_province']='Unseen city';unseen['front_width']=9.9
@@ -34,10 +34,11 @@ class PipelineTests(unittest.TestCase):
         obj=joblib.load(ROOT/'modelling/model.joblib')
         x=pd.read_csv(ROOT/'data/processed/X_test.csv').head(8)
         predictions=pd.read_csv(ROOT/'reports/test_predictions.csv').head(8)
-        inputs=np.zeros((len(x),1)) if obj['baseline'] else x[FEATURES]
+        inputs=x[FEATURES]
+        self.assertEqual(obj['model'].weights, [0.75, 0.25])
         batch=obj['model'].predict(inputs)
         np.testing.assert_allclose(batch,predictions[obj['name']])
-        first=inputs[:1] if obj['baseline'] else inputs.iloc[:1]
+        first=inputs.iloc[:1]
         np.testing.assert_allclose(obj['model'].predict(first)[0],batch[0])
         self.assertTrue(obj['returns_original_price'])
 
