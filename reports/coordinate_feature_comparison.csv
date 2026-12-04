@@ -1,0 +1,7 @@
+model,baseline,weights,MAE,RMSE,R2,MAE_improvement_pct,RMSE_change,R2_change
+Ridge,without_coordinates,n/a,3.457403,4.746494,0.694828,,,
+Ridge,with_coordinates,n/a,3.408119,4.768425,0.691969,1.425471,0.021931,-0.002859
+Random Forest,without_coordinates,n/a,2.782629,4.359998,0.741663,,,
+Random Forest,with_coordinates,n/a,2.684266,4.232289,0.756288,3.534895,-0.127710,0.014624
+RF + XGBoost ensemble,without_coordinates,75% RF / 25% XGBoost,2.721870,4.255145,0.754019,,,
+RF + XGBoost ensemble,with_coordinates,75% RF / 25% XGBoost,2.623963,4.128434,0.768343,3.597048,-0.126711,0.014323

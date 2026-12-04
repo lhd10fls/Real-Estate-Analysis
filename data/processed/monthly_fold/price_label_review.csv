@@ -1,0 +1,3 @@
+﻿record_id,raw__price,old_price,proposed_price,new_price,price_status_before,price_status_after,title_prices_billion,auto_corrected,review_status,reason,title
+batdongsan:005988,"44,95 triệu",0.04495,44.95,44.95,parsed_total,corrected_title_unit_mismatch,[45.0],True,auto_corrected,"Raw price is in million units, while the sole matching title amount is in billion units.","Biệt Thự Đẹp. P. An Phú, Quận 2, 10x20, 3 Tầng, 6PN chỉ 45 tỷ"
+batdongsan:006536,"24,9 triệu",0.0249,24.9,24.9,parsed_total,corrected_title_unit_mismatch,"[29.0, 24.9]",True,auto_corrected,"Raw price is in million units, while the sole matching title amount is in billion units.","Gấp bán ""29 tỷ giảm về 24.9 tỷ"" - Bán nhanh nhà C4 195m2 - mặt tiền Trần Văn Đang chỉ ""133tr/m2"

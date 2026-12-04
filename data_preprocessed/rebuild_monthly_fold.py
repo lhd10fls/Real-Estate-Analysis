@@ -1,0 +1,234 @@
+"""Review canonical price labels and export the monthly expanding-window folds.
+
+Run from the project root:
+    python data_preprocessed/rebuild_monthly_fold.py
+"""
+from pathlib import Path
+import json
+import logging
+import re
+import unicodedata
+
+import numpy as np
+import pandas as pd
+
+from monthly_fold_utils import (
+    FOLDS,
+    GROUP_COLUMN,
+    TIME_COLUMN,
+    filter_iqr_outliers,
+    filter_model_rows,
+)
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "data" / "processed" / "canonical_all.csv"
+OUTPUT = ROOT / "data" / "processed" / "monthly_fold"
+PRICE_MATCH_TOLERANCE = 0.03
+VIETNAM_COORDINATE_BOUNDS = {
+    "latitude": (8.0, 24.0),
+    "longitude": (102.0, 110.0),
+}
+
+
+def normalize_text(value):
+    if pd.isna(value):
+        return ""
+    text = unicodedata.normalize("NFD", str(value).lower().replace("đ", "d"))
+    return "".join(char for char in text if unicodedata.category(char) != "Mn")
+
+
+def parse_number(value):
+    if "," in value:
+        value = value.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(?:\.\d{3})+", value):
+        value = value.replace(".", "")
+    try:
+        number = float(value)
+    except ValueError:
+        return np.nan
+    return number if np.isfinite(number) else np.nan
+
+
+def title_billion_prices(title):
+    normalized = normalize_text(title)
+    prices = []
+    for match in re.finditer(r"(?<![\w])([\d.,]+)\s*ty\b", normalized):
+        value = parse_number(match.group(1))
+        if np.isfinite(value) and value > 0:
+            prices.append(value)
+    return prices
+
+
+def review_and_correct_price_labels(df):
+    """Correct only raw-million prices strongly corroborated by the title."""
+    required = {"record_id", "raw__price", "price", "price_status", "title"}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError(f"canonical_all.csv is missing price-review columns: {sorted(missing)}")
+
+    cleaned = df.copy()
+    audit_rows = []
+    for index, row in cleaned.iterrows():
+        raw_price = normalize_text(row["raw__price"])
+        status = str(row["price_status"]).strip().lower()
+        if status != "parsed_total" or "trieu" not in raw_price:
+            continue
+
+        title_prices = title_billion_prices(row["title"])
+        if not title_prices:
+            continue
+
+        raw_match = re.fullmatch(r"([\d.,]+)\s*trieu", raw_price)
+        raw_amount = parse_number(raw_match.group(1)) if raw_match else np.nan
+        matching_title_prices = []
+        if np.isfinite(raw_amount) and raw_amount > 0:
+            matching_title_prices = [
+                price for price in title_prices
+                if abs(price - raw_amount) / raw_amount <= PRICE_MATCH_TOLERANCE
+            ]
+
+        corrected = len(matching_title_prices) == 1
+        old_price = pd.to_numeric(pd.Series([row["price"]]), errors="coerce").iloc[0]
+        proposed_price = raw_amount if corrected else np.nan
+        if corrected:
+            cleaned.at[index, "price"] = proposed_price
+            cleaned.at[index, "price_status"] = "corrected_title_unit_mismatch"
+            reason = (
+                "Raw price is in million units, while the sole matching title "
+                "amount is in billion units."
+            )
+        elif not raw_match:
+            reason = "Raw million-unit value is not a single unambiguous amount."
+        elif len(matching_title_prices) > 1:
+            reason = "Multiple title amounts match the raw value; manual review required."
+        else:
+            reason = "Title does not corroborate the raw amount; manual review required."
+
+        audit_rows.append({
+            "record_id": row["record_id"],
+            "raw__price": row["raw__price"],
+            "old_price": old_price,
+            "proposed_price": proposed_price,
+            "new_price": proposed_price if corrected else old_price,
+            "price_status_before": row["price_status"],
+            "price_status_after": cleaned.at[index, "price_status"],
+            "title_prices_billion": json.dumps(title_prices),
+            "auto_corrected": corrected,
+            "review_status": "auto_corrected" if corrected else "manual_review_required",
+            "reason": reason,
+            "title": row["title"],
+        })
+
+    if "price_per_m2" in cleaned.columns:
+        cleaned["price_per_m2"] = cleaned["price"] * 1000 / cleaned["area"]
+    if "log_price" in cleaned.columns:
+        cleaned["log_price"] = np.log1p(cleaned["price"])
+    return cleaned, pd.DataFrame(audit_rows)
+
+
+def clean_coordinates(df):
+    """Keep complete numeric coordinates within a broad Vietnam bounding box."""
+    required = {"latitude", "longitude"}
+    missing = required - set(df.columns)
+    if missing:
+        raise ValueError(f"canonical_all.csv is missing coordinate columns: {sorted(missing)}")
+
+    cleaned = df.copy()
+    latitude = pd.to_numeric(cleaned["latitude"], errors="coerce")
+    longitude = pd.to_numeric(cleaned["longitude"], errors="coerce")
+    valid = (
+        latitude.between(*VIETNAM_COORDINATE_BOUNDS["latitude"])
+        & longitude.between(*VIETNAM_COORDINATE_BOUNDS["longitude"])
+    )
+    invalid_complete = latitude.notna() & longitude.notna() & ~valid
+    cleaned["latitude"] = latitude.where(valid)
+    cleaned["longitude"] = longitude.where(valid)
+    return cleaned, int(invalid_complete.sum())
+
+
+def export_folds(cleaned):
+    required = {
+        TIME_COLUMN, "record_id", "price", "area", GROUP_COLUMN,
+        "eligible_for_model",
+    }
+    missing = required - set(cleaned.columns)
+    if missing:
+        raise ValueError(f"canonical_all.csv is missing fold columns: {sorted(missing)}")
+
+    eligible = filter_model_rows(cleaned)
+    eligible = eligible.sort_values([TIME_COLUMN, "record_id"], kind="stable")
+    eligible["_month"] = eligible[TIME_COLUMN].dt.month
+    eligible["_group"] = eligible[GROUP_COLUMN].fillna(eligible["record_id"])
+
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    fold_summary = []
+    for name, train_months, validation_month in FOLDS:
+        train = eligible.loc[eligible["_month"].isin(train_months)].drop(
+            columns=["_month", "_group"]
+        )
+        validation = eligible.loc[eligible["_month"].eq(validation_month)].drop(
+            columns=["_month", "_group"]
+        )
+        if train.empty or validation.empty:
+            raise ValueError(f"{name} has empty train or validation data")
+
+        train, validation, train_removed, validation_removed, bounds = (
+            filter_iqr_outliers(train, validation)
+        )
+        if train.empty or validation.empty:
+            raise ValueError(f"{name} became empty after IQR outlier filtering")
+        if train[TIME_COLUMN].max() >= validation[TIME_COLUMN].min():
+            raise ValueError(f"{name} violates chronological order")
+
+        overlap = set(train[GROUP_COLUMN].dropna()) & set(validation[GROUP_COLUMN].dropna())
+        folder = OUTPUT / name
+        folder.mkdir(parents=True, exist_ok=True)
+        train.to_csv(folder / "train.csv", index=False, encoding="utf-8-sig")
+        validation.to_csv(folder / "validation.csv", index=False, encoding="utf-8-sig")
+        fold_summary.append({
+            "fold": name,
+            "train_rows": len(train),
+            "validation_rows": len(validation),
+            "train_outliers_removed": train_removed,
+            "validation_outliers_removed": validation_removed,
+            "shared_candidate_groups": len(overlap),
+            "iqr_bounds": json.dumps(bounds),
+        })
+        logging.info(
+            "%s: train=%d, validation=%d, outliers removed train/validation=%d/%d, "
+            "shared groups=%d, IQR bounds=%s",
+            name, len(train), len(validation), train_removed, validation_removed,
+            len(overlap), bounds,
+        )
+    pd.DataFrame(fold_summary).to_csv(
+        OUTPUT / "fold_summary.csv", index=False, encoding="utf-8-sig"
+    )
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if not SOURCE.is_file():
+        raise FileNotFoundError(f"Canonical dataset not found: {SOURCE}")
+
+    canonical = pd.read_csv(SOURCE, low_memory=False)
+    cleaned, price_audit = review_and_correct_price_labels(canonical)
+    cleaned, invalid_coordinates = clean_coordinates(cleaned)
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    cleaned.to_csv(OUTPUT / "canonical_all_cleaned.csv", index=False, encoding="utf-8-sig")
+    price_audit.to_csv(OUTPUT / "price_label_review.csv", index=False, encoding="utf-8-sig")
+    corrected_count = int(price_audit["auto_corrected"].sum()) if not price_audit.empty else 0
+    logging.info(
+        "Price-label review: %d candidates, %d auto-corrected, %d require manual review",
+        len(price_audit), corrected_count, len(price_audit) - corrected_count,
+    )
+    logging.info(
+        "Coordinate cleanup: %d complete coordinate pairs outside Vietnam bounds were set missing",
+        invalid_coordinates,
+    )
+    export_folds(cleaned)
+    logging.info("Cleaned canonical, audit, and folds written under %s", OUTPUT)
+
+
+if __name__ == "__main__":
+    main()

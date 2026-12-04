@@ -1,0 +1,4 @@
+﻿fold,train_rows,validation_rows,train_outliers_removed,validation_outliers_removed,shared_candidate_groups,iqr_bounds
+fold_1,1226,2091,228,370,49,"{""price"": {""lower"": -18.249999999999996, ""upper"": 40.55}, ""area"": {""lower"": -41.375000000000014, ""upper"": 226.425}}"
+fold_2,3316,2895,599,496,108,"{""price"": {""lower"": -17.775, ""upper"": 40.265}, ""area"": {""lower"": -39.0, ""upper"": 225.0}}"
+fold_3,6186,1997,1120,391,138,"{""price"": {""lower"": -17.0, ""upper"": 39.0}, ""area"": {""lower"": -39.0, ""upper"": 225.0}}"

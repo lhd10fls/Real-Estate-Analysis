@@ -1,5 +1,6 @@
 """Rebuild auditable datasets from raw CSVs; no learned imputation or scaling."""
 from pathlib import Path
+import sys
 import hashlib
 import json
 import math
@@ -10,6 +11,8 @@ import numpy as np
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from src.data.data_splitter import save_expanding_window_splits
 OUT = ROOT / 'data' / 'processed'
 FEATURES = ['area', 'front_width', 'n_bedrooms', 'n_bathrooms', 'n_floors',
             'city_province', 'district', 'property_type', 'legal', 'interior']
@@ -271,8 +274,13 @@ def main():
     d['candidate_group_id'] = keys
     d['candidate_group_size'] = d.groupby('candidate_group_id').record_id.transform('size')
     eligible = d[d.eligible_for_model].copy()
-    eligible['split'] = eligible.candidate_group_id.map(
-        lambda s: 'test' if int(digest('split42:' + s)[:8], 16) / 2**32 < .2 else 'train')
+    eligible['posted_date'] = pd.to_datetime(eligible['posted_date'], errors='coerce')
+    if eligible.posted_date.isna().any():
+        raise ValueError('Eligible listings have missing or invalid posted_date')
+    # Reserve the latest month for final evaluation; development folds expand
+    # from August through the month before the holdout.
+    latest_month = eligible.posted_date.max().to_period('M')
+    eligible['split'] = np.where(eligible.posted_date.dt.to_period('M').eq(latest_month), 'test', 'train')
     # EDA-only target-derived columns are never exported as model inputs.
     d['price_per_m2'] = d.price * 1000 / d.area
     d['log_price'] = np.log1p(d.price)
@@ -298,11 +306,12 @@ def main():
                             'missing_or_unknown':int(unknown.sum()),
                             'missing_or_unknown_pct':round(float(unknown.mean()*100),2)})
     write(pd.DataFrame(quality), 'missingness_by_source.csv')
-    write(eligible[['record_id','source','candidate_group_id','split']], 'split_manifest.csv')
+    write(eligible[['record_id','source','candidate_group_id','posted_date','split']], 'split_manifest.csv')
     for split in ['train','test']:
         subset = eligible[eligible.split.eq(split)]
-        write(subset[['record_id'] + FEATURES], f'X_{split}.csv')
+        write(subset[['record_id','posted_date','candidate_group_id'] + FEATURES], f'X_{split}.csv')
         write(subset[['record_id','price']], f'y_{split}.csv')
+    save_expanding_window_splits(eligible, OUT / 'expanding_folds', test_start=latest_month)
     train_groups = set(eligible.loc[eligible.split.eq('train'), 'candidate_group_id'])
     test_groups = set(eligible.loc[eligible.split.eq('test'), 'candidate_group_id'])
     assert not train_groups.intersection(test_groups)
