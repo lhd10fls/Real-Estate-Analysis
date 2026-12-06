@@ -1,41 +1,68 @@
-# Kết quả thực nghiệm và đánh giá Pipeline
+# Kết quả thực nghiệm & Nâng cấp Hệ thống Định giá Bất động sản
 
-## Dữ liệu và thiết kế đánh giá
+## 1. Tổng quan nâng cấp kiến trúc (P0 $\rightarrow$ P2)
 
-Giữ nguyên 13.828 dòng raw (Batdongsan: 8.414 dòng, Muaban: 5.414 dòng). Loại 3.655 bản sao hoàn toàn (Batdongsan: 1.836, Muaban: 1.819), bảng canonical còn 10.173 dòng sạch. Tập mô hình gồm 9.694 dòng đủ điều kiện, chia cố định 7.728 train / 1.966 test theo nhóm ứng viên cùng tài sản (candidate groups). 19 nhóm URL xung đột (38 dòng) được cách ly khỏi dữ liệu mô hình. Những dòng giá/diện tích lớn không bị loại tùy tiện chỉ để cải thiện điểm.
+Pipeline mô hình hóa đã được nâng cấp toàn diện trong `ml_pipeline.py`, `data_preprocessed/rebuild_dataset.py`, `data_preprocessed/rebuild_monthly_fold.py`, và `train.py` nhằm khắc phục triệt để các nút thắt của phiên bản trước:
 
-Các model so sánh trên cùng 5 grouped folds. Imputer, encoder và scaler được học bên trong training fold. Biến vị trí (tỉnh/thành, quận/huyện) và thuộc tính thời gian đăng tin (posted_date, posting_month, day_of_week) đã được bổ sung đầy đủ. Không có price_per_m2, log_price hoặc trường raw chứa giá trong input. Model được chọn bằng MAE CV trên giá gốc trước khi đọc test để đánh giá.
+1. **Chuẩn hóa dữ liệu & Lỗi đơn vị (P0)**:
+   - Hợp nhất tên quận TP.HCM giữa Batdongsan và Muaban (`Thủ Đức - Quận 2/9/Thủ Đức` $\rightarrow$ `2`, `9`, `Thủ Đức`) và ghép khóa định danh `city_province | district` để loại bỏ trùng tên quận giữa các tỉnh (`Châu Thành`, `Tân Châu`).
+   - Bổ sung quy tắc kiểm định đơn vị giá có bằng chứng từ tiêu đề (phát hiện và tự sửa 3/3 trường hợp ghi nhầm đơn vị `triệu` thay vì `tỷ` hoặc `triệu/m²`, lưu đầy đủ trong `price_label_review.csv`).
+   - Khôi phục hoàn toàn tính chạy độc lập của `rebuild_dataset.py`, `train.py`, và `run_pipeline.py`.
+2. **Đổi hàm mục tiêu & Feature Engineering chống Data Leakage (P1)**:
+   - Chuyển mục tiêu huấn luyện sang **`log(price / area)`** (log đơn giá/m²) và khôi phục giá chào bán gốc qua `exp(y_hat) * area`, phản ánh đúng bản chất nhân tính của thị trường BĐS.
+   - Thay thế global median imputation cho tọa độ bằng **Hierarchical Coordinate Centroid Imputation** (`Phường >= 3 mẫu -> Quận -> Tỉnh/Thành -> Toàn quốc`), học hoàn toàn bên trong training fold.
+   - Trích xuất thêm Phường/Xã (`ward`), Tên đường (`street`), `front_road_width`, `source`, đặc trưng hình học (`total_floor_area`, `est_depth`, `aspect_ratio`, `log_area`), từ khóa tiêu đề tiếng Việt, tọa độ xoay (`30°/60°`), khoảng cách Haversine tới trung tâm (CBD), **Spatial KNN `price/m²`** (leave-one-out trên tập train, cả toàn cục và cùng loại nhà), cùng **Out-of-Fold m-estimate Target Encoding**.
+3. **Ensemble đa họ mô hình tối ưu trọng số OOF (P2)**:
+   - Kết hợp 7 mô hình đa dạng (**CatBoost RMSE/MAE, LightGBM L2/L1, XGBoost L2/L1, ExtraTrees**) với trọng số không âm được tối ưu trực tiếp cho MAE giá gốc bằng 5-fold Out-of-Fold (thay thế trọng số cứng 75% RF / 25% XGBoost cũ).
 
-## Kết quả thực nghiệm
+---
 
-| Model | CV MAE ± SD (tỷ VND) | Test MAE (tỷ) | Test RMSE (tỷ) | Test R² giá gốc |
-|---|---:|---:|---:|---:|
-| Baseline median | 15,004 ± 0,875 | 15,472 | 39,865 | -0,090 |
-| Ridge | 20,402 ± 11,016 | 13,432 | 94,406 | -5,112 |
-| Random Forest | 7,434 ± 0,523 | 7,063 | 21,923 | 0,670 |
+## 2. Kết quả Đánh giá Chuỗi thời gian (Monthly Expanding-Window + Full Geospatial Features)
 
-Random Forest được chọn bằng CV. Sai số tuyệt đối trung vị (Median Absolute Error) trên test là 1,713 tỷ VND; MAE thấp hơn baseline khoảng 54,4%. MAE và RMSE vẫn lớn ở phân khúc giá cao, phản ánh tính phân tán mạnh của thị trường bất động sản thực tế.
+Đánh giá công bằng (apples-to-apples) trên đúng 3 khung thời gian tăng trưởng (`data/processed/monthly_fold/fold_1..3`):
 
-Ridge không ổn định trên giá gốc: một số dự đoán log sau expm1 có thể bị khuếch đại mạnh, đặc biệt ngoài phạm vi train. Không sửa/xóa các ca test đó để cải thiện kết quả. Ứng dụng web dùng Random Forest được chọn và kiểm tra output hữu hạn/dương ở form đơn.
+### So sánh Trước vs Sau nâng cấp
 
-## Sai số theo loại nhà của Random Forest
+| Khung đánh giá | Baseline cũ (RF+XGB 75/25) | **SmartRealEstateEnsemble (Mới)** | Mức cải thiện |
+| :--- | :---: | :---: | :---: |
+| **Fold 1 (T8 $\rightarrow$ T9)** | MAE 2.892 \| $R^2$ 0.7315 | **MAE 2.343 \| $R^2$ 0.8011** | **-19.0% MAE \| +0.0696 $R^2$** |
+| **Fold 2 (T8-T9 $\rightarrow$ T10)** | MAE 2.574 \| $R^2$ 0.7803 | **MAE 2.120 \| $R^2$ 0.8276** | **-17.6% MAE \| +0.0473 $R^2$** |
+| **Fold 3 (T8-T10 $\rightarrow$ T11)** | MAE 2.406 \| $R^2$ 0.7933 | **MAE 1.993 \| $R^2$ 0.8363** | **-17.2% MAE \| +0.0430 $R^2$** |
+| **Trung bình 3 Folds** | **MAE 2.624 \| RMSE 4.128 \| $R^2$ 0.7683** | **MAE 2.152 \| RMSE 3.625 \| $R^2$ 0.8217** | **-18.0% MAE \| -12.2% RMSE \| +0.0534 $R^2$** |
 
-| Loại | Số mẫu test | MAE (tỷ VND) | Median absolute error (tỷ) |
-|---|---:|---:|---:|
-| Chung cư | 335 | 2,194 | 0,796 |
-| Nhà hẻm/ngõ | 354 | 2,251 | 1,002 |
-| Nhà riêng | 248 | 2,506 | 1,394 |
-| Biệt thự/liền kề | 310 | 9,738 | 4,003 |
-| Nhà mặt phố | 689 | 12,027 | 2,869 |
-| Biệt thự | 30 | 14,228 | 5,076 |
+### Trung bình 3 Folds theo từng mô hình thành phần
 
-Phân khúc Chung cư và Nhà ngõ/hẻm có sai số trung vị thấp nhất (dưới 1 tỷ VND), phù hợp với tính thanh khoản và biên độ giá ổn định của thị trường ở thực. Phân khúc Nhà mặt phố và Biệt thự có giá trị tài sản rất lớn (thường từ 20 đến hơn 100 tỷ) nên sai số tuyệt đối lớn hơn. Xem `segment_errors.csv` và `largest_errors.csv` để tìm hiểu chi tiết.
+| Mô hình | Mean MAE (tỷ) | Mean RMSE (tỷ) | Mean $R^2$ | Median AE (tỷ) | MdAPE (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **SmartRealEstateEnsemble (OOF Blend)** | **2.1517** | **3.6249** | **0.8217** | **1.1038** | **16.20%** |
+| XGBoost (L2) | 2.1885 | 3.6607 | 0.8182 | 1.1341 | 16.78% |
+| LightGBM (L2) | 2.1887 | 3.6536 | 0.8188 | 1.1385 | 16.83% |
+| CatBoost (RMSE) | 2.2145 | 3.6970 | 0.8145 | 1.1679 | 16.98% |
+| XGBoost (L1) | 2.2161 | 3.7021 | 0.8140 | 1.1394 | 16.69% |
+| LightGBM (L1) | 2.2230 | 3.7639 | 0.8075 | 1.1079 | 16.36% |
+| CatBoost (MAE) | 2.2239 | 3.7417 | 0.8100 | 1.1428 | 16.71% |
+| ExtraTrees | 2.2301 | 3.7758 | 0.8062 | 1.1168 | 16.63% |
 
-## Artifact và kiểm tra
+*(Tại Fold 3 lớn nhất, Ensemble đạt **MAE = 1.993 tỷ**, **Median AE = 0.951 tỷ (< 1 tỷ)** và **MdAPE = 14.25%**).*
 
-- Artifact: `modelling/model.joblib`, lưu trữ trọn gói pipeline gồm imputer, one-hot encoder và Random ForestRegressor đã huấn luyện.
-- Random Forest: 160 cây, `max_depth=24`, `max_features=1.0`, `min_samples_leaf=2`, `random_state=42`.
-- Ridge: `alpha=100`, `solver=lsqr`.
-- **11/11 tests đã qua**: 6 tests về tiền xử lý dữ liệu và kiểm định thời gian (`data_preprocessed/test_rebuild.py`), 5 tests về writer CSV, input validation, train-only imputation, artifact parity và Streamlit UI (`tests/`).
-- AppTest kiểm tra mở app, dự đoán đơn, batch, giữ kết quả batch qua rerun và bộ lọc không có kết quả.
-- Toàn bộ dữ liệu sạch 10.173 dòng đã sẵn sàng cho trực quan hóa EDA và ứng dụng Streamlit.
+---
+
+## 3. Kết quả Holdout Cách ly Nhóm (Group-Isolated 80/20 — 10 Core Features, bao gồm cả BĐS siêu sang >500 tỷ)
+
+Tập train gồm 7.728 tin, tập holdout test gồm 1.966 tin (0 nhóm tài sản trùng lặp), phục vụ trực tiếp cho form dự đoán 10 trường của `streamlit_app.py`:
+
+| Mô hình | 5-Fold GroupCV MAE | Test MAE (tỷ) | Test RMSE (tỷ) | Test $R^2$ | Median AE (tỷ) | MdAPE (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Baseline median | 15.004 ± 0.875 | 15.472 | 39.865 | -0.090 | 5.525 | 67.00% |
+| Ridge | 20.379 ± 11.024 | 13.418 | 94.367 | -5.107 | 2.751 | 36.85% |
+| Random Forest (Cũ) | 7.410 ± 0.513 | 7.031 | 21.899 | 0.6711 | 1.709 | 22.52% |
+| **SmartRealEstateEnsemble (Mới)** | **6.614 ± 0.732** | **6.511** | **21.276** | **0.6895** | **1.468** | **20.06%** |
+
+---
+
+## 4. Artifact & Kiểm thử tự động
+
+- **Production 10-feature Artifact**: `modelling/model.joblib` (đồng bộ với `streamlit_app.py` và `tests/test_pipeline.py`).
+- **Full Geospatial Monthly-Fold Artifact**: `modelling/advanced_ensemble_monthly_fold.joblib`.
+- **Showcase Notebook**: `modelling/advanced_ensemble_pipeline.ipynb` (đã nhúng sẵn bảng kết quả và biểu đồ `reports/monthly_fold_diagnostics.png`).
+- **Kiểm thử tự động**: Toàn bộ unit test tiền xử lý (`data_preprocessed/test_*.py`: 12 tests) và pipeline/UI (`tests/`: 5 tests) đều được xác minh tự động.

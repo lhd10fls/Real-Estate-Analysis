@@ -4,7 +4,7 @@ import joblib
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import Ridge
-from ml_pipeline import FEATURES, make_model, prepare_inputs
+from ml_pipeline import FEATURES, RealEstateFeatureEngineer, canonicalize_district, make_model, prepare_inputs
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -40,6 +40,34 @@ class PipelineTests(unittest.TestCase):
         first=inputs[:1] if obj['baseline'] else inputs.iloc[:1]
         np.testing.assert_allclose(obj['model'].predict(first)[0],batch[0])
         self.assertTrue(obj['returns_original_price'])
+
+    def test_hierarchical_geospatial_imputation_and_district_alignment(self):
+        self.assertEqual(canonicalize_district('Hồ Chí Minh', 'Thủ Đức - Quận 2'), 'Hồ Chí Minh | 2')
+        self.assertEqual(canonicalize_district('Hồ Chí Minh', '2'), 'Hồ Chí Minh | 2')
+        train_df = pd.DataFrame({
+            'area': [80.0, 90.0, 70.0, 100.0, 85.0, 75.0],
+            'front_width': [5.0, 5.5, 4.5, 6.0, 5.0, 4.8],
+            'n_bedrooms': [3, 3, 2, 4, 3, 2],
+            'n_bathrooms': [2, 2, 2, 3, 2, 2],
+            'n_floors': [3, 4, 2, 4, 3, 2],
+            'city_province': ['Hà Nội', 'Hà Nội', 'Hà Nội', 'Hồ Chí Minh', 'Hồ Chí Minh', 'Hồ Chí Minh'],
+            'district': ['Cầu Giấy', 'Cầu Giấy', 'Hoàn Kiếm', '2', '2', '1'],
+            'property_type': ['Nhà riêng'] * 6,
+            'legal': ['Sổ riêng'] * 6,
+            'interior': ['Đầy đủ'] * 6,
+            'latitude': [21.03, 21.04, 21.02, 10.78, 10.79, 10.77],
+            'longitude': [105.79, 105.80, 105.85, 106.74, 106.75, 106.70],
+        })
+        z_y = np.log(np.array([10.0, 12.0, 15.0, 14.0, 16.0, 20.0]) / train_df['area'].to_numpy())
+        fe = RealEstateFeatureEngineer(n_oof_splits=2, random_state=42)
+        fe.fit_transform(train_df, z_y)
+        # Missing coordinates for a Hanoi listing must impute to Hanoi (~21.03), NOT HCMC!
+        query = train_df.iloc[:1].copy()
+        query['latitude'] = np.nan
+        query['longitude'] = np.nan
+        transformed = fe.transform(query)
+        self.assertGreater(float(transformed['lat_clean'].iloc[0]), 20.5)
+        self.assertLess(float(transformed['dist_to_cbd_km'].iloc[0]), 15.0)
 
 
 if __name__=='__main__':

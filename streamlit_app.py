@@ -88,11 +88,22 @@ with tab_eda:
             st.caption('Tọa độ từ nguồn tin, chưa xác minh vị trí thực tế. Muaban chưa bổ sung tọa độ.')
             st.map(coords.rename(columns={'latitude':'lat','longitude':'lon'}))
 with tab_model:
-    st.subheader(model['name'])
-    st.caption('Chọn bằng MAE cross-validation theo nhóm; chỉ số test tính trên giá gốc. Không phải tỷ lệ dự đoán đúng.')
+    st.subheader(f"Mô hình được chọn: {model['name']}")
+    st.caption('Chọn bằng MAE cross-validation theo nhóm (5-fold GroupKFold); chỉ số test tính trên giá gốc (tỷ VND).')
     st.dataframe(pd.read_csv(REPORT/'metrics.csv'), hide_index=True)
     st.image(str(REPORT/'test_diagnostics.png'))
     st.dataframe(pd.read_csv(REPORT/'segment_errors.csv'), hide_index=True)
+
+    monthly_comp_path = REPORT/'monthly_fold_model_comparison.csv'
+    monthly_diag_path = REPORT/'monthly_fold_diagnostics.png'
+    if monthly_comp_path.exists():
+        st.divider()
+        st.subheader('Đánh giá chuỗi thời gian (Monthly Expanding-Window + Geospatial Features)')
+        st.caption('Đánh giá tăng trưởng qua 3 khung thời gian (T8→T9, T8-T9→T10, T8-T10→T11) với đặc trưng tọa độ phân cấp, Spatial KNN, Phường/Đường và mục tiêu log(price/area).')
+        st.dataframe(pd.read_csv(monthly_comp_path), hide_index=True)
+        if monthly_diag_path.exists():
+            st.image(str(monthly_diag_path))
+
     st.warning('Giá chào bán không phải giá giao dịch. Nguồn gốc Muaban và tính độc lập của mọi tài sản chưa được xác minh hoàn toàn.')
 with tab_predict:
     city_value=st.selectbox('Thành phố',cities)

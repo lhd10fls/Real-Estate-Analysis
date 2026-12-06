@@ -31,3 +31,4 @@ reports/.mplconfig/
 
 # Trained model: regenerate using train.py
 modelling/model.joblib
+modelling/*.joblib

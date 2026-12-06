@@ -60,6 +60,17 @@ def title_billion_prices(title):
     return prices
 
 
+def title_unit_million_prices(title):
+    """Extract explicit per-m2 million prices such as '120tr/m2' or '85 trieu/m2'."""
+    normalized = normalize_text(title)
+    prices = []
+    for match in re.finditer(r"(?<![\w])([\d.,]+)\s*(?:tr|trieu)\s*/\s*m(?:2|²)\b", normalized):
+        value = parse_number(match.group(1))
+        if np.isfinite(value) and value > 0:
+            prices.append(value)
+    return prices
+
+
 def review_and_correct_price_labels(df):
     """Correct only raw-million prices strongly corroborated by the title."""
     required = {"record_id", "raw__price", "price", "price_status", "title"}
@@ -76,31 +87,49 @@ def review_and_correct_price_labels(df):
             continue
 
         title_prices = title_billion_prices(row["title"])
-        if not title_prices:
+        title_unit_prices = title_unit_million_prices(row["title"])
+        if not title_prices and not title_unit_prices:
             continue
 
         raw_match = re.fullmatch(r"([\d.,]+)\s*trieu", raw_price)
         raw_amount = parse_number(raw_match.group(1)) if raw_match else np.nan
         matching_title_prices = []
+        matching_unit_prices = []
         if np.isfinite(raw_amount) and raw_amount > 0:
             matching_title_prices = [
                 price for price in title_prices
                 if abs(price - raw_amount) / raw_amount <= PRICE_MATCH_TOLERANCE
             ]
+            matching_unit_prices = [
+                price for price in title_unit_prices
+                if abs(price - raw_amount) / raw_amount <= PRICE_MATCH_TOLERANCE
+            ]
 
-        corrected = len(matching_title_prices) == 1
         old_price = pd.to_numeric(pd.Series([row["price"]]), errors="coerce").iloc[0]
-        proposed_price = raw_amount if corrected else np.nan
-        if corrected:
+        area_val = pd.to_numeric(pd.Series([row.get("area", np.nan)]), errors="coerce").iloc[0]
+        corrected = False
+        proposed_price = np.nan
+        if len(matching_title_prices) == 1:
+            corrected = True
+            proposed_price = raw_amount
             cleaned.at[index, "price"] = proposed_price
             cleaned.at[index, "price_status"] = "corrected_title_unit_mismatch"
             reason = (
                 "Raw price is in million units, while the sole matching title "
                 "amount is in billion units."
             )
+        elif len(matching_unit_prices) == 1 and np.isfinite(area_val) and area_val > 0:
+            corrected = True
+            proposed_price = raw_amount * area_val / 1000.0
+            cleaned.at[index, "price"] = proposed_price
+            cleaned.at[index, "price_status"] = "corrected_title_unit_price_per_m2"
+            reason = (
+                "Raw price omitted '/m2' unit, while title explicitly states matching "
+                "million/m2 unit price; converted using listing area."
+            )
         elif not raw_match:
             reason = "Raw million-unit value is not a single unambiguous amount."
-        elif len(matching_title_prices) > 1:
+        elif len(matching_title_prices) > 1 or len(matching_unit_prices) > 1:
             reason = "Multiple title amounts match the raw value; manual review required."
         else:
             reason = "Title does not corroborate the raw amount; manual review required."
