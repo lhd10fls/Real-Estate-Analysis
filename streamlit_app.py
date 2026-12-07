@@ -14,7 +14,8 @@ ALL_INPUT_COLS = FEATURES + EXTENDED_OPTIONAL_COLUMNS
 
 @st.cache_data
 def data():
-    return pd.read_csv(DATA / 'canonical_all.csv', low_memory=False)
+    cleaned = DATA / 'monthly_fold' / 'canonical_all_cleaned.csv'
+    return pd.read_csv(cleaned if cleaned.exists() else DATA / 'canonical_all.csv', low_memory=False)
 
 
 @st.cache_resource

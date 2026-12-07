@@ -1,18 +1,24 @@
 # Vietnamese Real Estate Analysis & Price Prediction
 **Course:** IT4142E – Introduction to Data Science | **School:** SoICT, HUST
 
-An end-to-end Data Science pipeline to crawl, standardize, model, and predict residential real estate prices across Vietnam with zero data leakage and reproducible grouped evaluation.
+An end-to-end, auditable Data Science pipeline to crawl, standardize, analyze, model, and predict residential real estate asking prices across Vietnam with strict chronological + group-isolated evaluation and zero data leakage.
 
 ---
 
 ## 1. Project Overview & Pipeline Highlights
 
-- **Multi-Source Crawling:** Scrapes real estate listings across 50+ Vietnamese provinces from `batdongsan.com.vn` (Selenium with anti-ban mechanisms) and `muaban.net`.
-- **Auditable Preprocessing:** Reconstructs canonical datasets from raw CSVs with full traceability, deduplication tracking, URL conflict isolation, and strict domain validation.
-- **Zero Data Leakage:** Eliminates target-derived features (`price_per_m2` banned from $X$), fits imputers/scalers strictly within cross-validation training folds.
-- **Grouped Cross-Validation:** Clusters identical/similar listings by spatial-structural fingerprints (`candidate_group_id`) to ensure listings of the same property never leak across train and test folds.
-- **End-to-End Scikit-Learn Pipeline:** Features `ColumnTransformer`, `SimpleImputer(add_indicator=True)` capturing MNAR (Missing Not At Random) patterns, `OneHotEncoder(handle_unknown='ignore')`, and `TransformedTargetRegressor` for automatic log-scale training and original-scale inference.
-- **Interactive Streamlit Application:** Provides an interactive 4-tab dashboard for data inspection, EDA distributions, model evaluation metrics, and single/batch valuation.
+- **Multi-Source Crawling:** Collects residential real estate listings across 50+ Vietnamese provinces from `batdongsan.com.vn` (Selenium) and `muaban.net` (13,828 raw records $\rightarrow$ 10,173 deduplicated canonical records spanning August–November 2026).
+- **Auditable Preprocessing & Label Review:** Deterministically rebuilds canonical datasets from raw CSVs with SHA-256 fingerprints (`quality_report.json`), exact duplicate logs, URL conflict quarantine, HCMC district alignment (`Thủ Đức - Quận 2/9/Thủ Đức` $\rightarrow$ `2`, `9`, `Thủ Đức`), Vietnam coordinate validation, and title-corroborated unit-mismatch price audits (`price_label_review.csv`).
+- **Strict Zero-Leakage Feature Engineering (`ml_pipeline.py`):**
+  - Models multiplicative pricing directly in **log unit-price space** `log(price / area)` and recovers asking price via `exp(y_hat) * area`.
+  - Computes **Hierarchical Coordinate Centroids** (`Ward >= 3 -> District -> City -> Global`), **Spatial KNN `price/m²` surfaces** (global & same-property-type), **m-estimate Target Encodings**, and **OOF ensemble weights** strictly inside **disjoint `GroupKFold(groups=candidate_group_id)`** folds — verified by unit tests to have **`0.000000` self-leakage and `0.000000` group-leakage** (even on tied centroid coordinates).
+  - Extracts domain signals from `address` (`ward`, `street`), `front_road_width`, `source`, non-price physical title keywords, geometric ratios (`total_floor_area`, `est_depth`, `aspect_ratio`), rotated coordinates, and Haversine distance to city CBDs.
+- **Chronological + Group-Isolated Expanding-Window Evaluation:**
+  - Development folds: `Fold 1 (T8 -> T9)` and `Fold 2 (T8–T9 -> T10)`.
+  - Independent holdout test: `Fold 3 (Train T8–T10 [N = 7,306] -> Test T11 unseen groups [N = 2,220])`.
+  - Strictly enforces `train_groups ∩ val_groups = ∅` and `max(train_date) < min(val_date)` on every fold.
+  - Reports **three transparent scopes**: (1) Full Unfiltered Market (`100%` coverage, no target filtering), (2) Deployable Residential Scope (`area <= 225 m²`, `89.1%` coverage), and (3) Post-Hoc IQR Reference Scope (`price <= 39B & area <= 225 m²`, `82.8%` coverage).
+- **Single Unified Production Artifact & Streamlit App:** One compressed `modelling/model.joblib` (**19.27 MB**, exact Fold-3 evaluated `SmartRealEstateEnsemble`, verified bit-for-bit against all 2,220 Month 11 test predictions) serves the 4-tab Streamlit application.
 
 ---
 
@@ -21,42 +27,52 @@ An end-to-end Data Science pipeline to crawl, standardize, model, and predict re
 ```text
 Real-Estate-Analysis/
 ├── data/
-│   ├── raw/                        # Immutable raw scraped listings (batdongsan, muaban)
-│   └── processed/                  # Auditable cleaned datasets, train/test splits & manifests
-│       ├── canonical_all.csv       # Complete canonical dataset (10,173 listings)
-│       ├── X_train.csv, y_train.csv# Clean training set (7,728 listings)
-│       ├── X_test.csv, y_test.csv  # Holdout test set (1,966 listings)
-│       ├── split_manifest.csv      # Candidate group assignments for grouped CV
-│       └── quality_report.json     # Data audit summary, SHA256 hashes & statistics
+│   ├── raw/                                  # Raw scraped listings (batdongsan, muaban)
+│   └── processed/                            # Auditable canonical datasets, manifests & monthly folds
+│       ├── canonical_all.csv                 # Canonical dataset (10,173 listings)
+│       ├── quality_report.json               # Audit summary, SHA-256 hashes & temporal counts
+│       └── monthly_fold/                     # Reviewed snapshot & strictly group-isolated folds
+│           ├── canonical_all_cleaned.csv     # Reviewed canonical snapshot (used by EDA, Train & App)
+│           ├── price_label_review.csv        # Audit log of title-corroborated unit fixes
+│           ├── fold_summary.csv              # Exact fold counts, group-isolation & IQR coverage
+│           └── fold_1..fold_3/               # train_full.csv, validation_full.csv, train.csv, validation.csv
 ├── data_preprocessed/
-│   ├── rebuild_dataset.py          # Deterministic ETL pipeline from raw CSVs
-│   ├── test_rebuild.py             # Unit tests for text parsers & split integrity
-│   └── README.md                   # Preprocessing specifications & data rules
+│   ├── rebuild_dataset.py                    # Deterministic ETL from raw CSVs
+│   ├── rebuild_monthly_fold.py               # Label review, coordinate cleanup & group-isolated folds
+│   ├── monthly_fold_utils.py                 # Group isolation & filtering utilities
+│   ├── test_rebuild.py & test_monthly_fold.py# 14 automated preprocessing & isolation unit tests
+│   └── README.md                             # Preprocessing rules & schema documentation
 ├── data_scraping/
-│   ├── scraper.py                  # Selenium dynamic crawler for batdongsan.com.vn
-│   └── utils.py                    # Crawler utility functions
+│   ├── scraper.py & utils.py                 # Selenium crawler for batdongsan.com.vn
 ├── EDA_and_Data_Visualization/
-│   └── eda_data_visualize.ipynb    # Exploratory Data Analysis notebook
+│   └── eda_data_visualize.ipynb              # Audited EDA notebook (built via build_audited_eda.py)
 ├── modelling/
-│   ├── model.joblib                # Serialized best Scikit-learn Pipeline artifact
-│   ├── metadata.json               # Model specs, feature names, package versions & data hashes
-│   └── selection.json              # Automated CV selection audit log
+│   ├── model.joblib                          # Single unified production model (19.27 MB, compressed)
+│   ├── metadata.json & selection.json        # Model specs, package versions, dataset hashes & OOF weights
+│   ├── advanced_ensemble_pipeline.ipynb      # Official zero-leakage modeling & evaluation notebook
+│   ├── ridge_regression.ipynb                # [Historical baseline experiment]
+│   ├── random_forest.ipynb                   # [Historical baseline experiment]
+│   └── random_forest_xgboost_ensemble.ipynb  # [Historical baseline experiment]
 ├── reports/
-│   ├── metrics.csv                 # Comparative metrics (MAE, RMSE, R²) on original price scale
-│   ├── cv_folds.csv                # 5-fold grouped split mapping
-│   ├── segment_errors.csv          # Error breakdown by housing category, city & price band
-│   ├── largest_errors.csv          # Top 30 worst predictions for diagnostic analysis
-│   ├── test_diagnostics.png        # Actual vs. Predicted & Residual scatter plots
-│   └── KET_QUA_THUC_NGHIEM.md      # Detailed experimental results & empirical findings
+│   ├── metrics.csv                           # Official Month 11 holdout comparison (all 3 scopes)
+│   ├── monthly_fold_scope_summary.csv        # Fold 1–3 metrics across all models & scopes
+│   ├── segment_errors.csv                    # Error breakdown by source, type, city & price band
+│   ├── largest_errors.csv                    # Top 30 largest holdout residuals for diagnostics
+│   ├── test_diagnostics.png                  # Full log-log & area-scoped diagnostic scatter plots
+│   ├── monthly_fold_diagnostics.png          # Cross-fold comparison vs baselines
+│   ├── KET_QUA_THUC_NGHIEM.md                # Detailed Vietnamese experimental report
+│   └── eda_review/                           # 13 audited EDA figures & 20 summary CSV tables
 ├── tests/
-│   ├── test_crawler_csv.py         # Tests for CSV writing integrity & schema consistency
-│   ├── test_pipeline.py            # Tests for input validation, train-only imputation & artifact parity
-│   └── test_streamlit.py           # Streamlit app automated UI tests
-├── ml_pipeline.py                  # Scikit-learn Pipeline architecture & preprocessing definition
-├── train.py                        # Model training, grouped GridSearchCV & holdout evaluation
-├── run_pipeline.py                 # One-click master script to run ETL, train & all tests
-├── streamlit_app.py                # Streamlit interactive web application
-└── requirements.txt                # Pinned dependency requirements
+│   ├── test_crawler_csv.py                   # Crawler CSV schema tests
+│   ├── test_pipeline.py                      # Leakage-freedom, imputation & full-parity tests
+│   └── test_streamlit.py                     # App-to-model parity & automated UI tests
+├── ml_pipeline.py                            # Zero-leakage feature engineer & 7-model OOF ensemble
+├── train.py                                  # Expanding-window training, evaluation & artifact export
+├── build_audited_eda.py & eda_helpers.py     # Reproducible audited EDA generator
+├── run_pipeline.py                           # One-command ETL, tests, training & verification runner
+├── streamlit_app.py                          # Interactive 4-tab Streamlit dashboard
+├── requirements.txt                          # Core ML & Streamlit pinned dependencies
+└── requirements-eda.txt                      # Additional notebook execution dependencies for EDA
 ```
 
 ---
@@ -65,84 +81,65 @@ Real-Estate-Analysis/
 
 ### Step 1: Environment Setup
 ```bash
-# Clone the repository
 git clone git@github.com:lhd10fls/Real-Estate-Analysis.git
 cd Real-Estate-Analysis
 
-# Create and activate virtual environment
 python3 -m venv .venv
 source .venv/bin/activate       # On Windows: .venv\Scripts\activate
 
-# Install dependencies
 pip install -r requirements.txt
 ```
 
-### Step 2: Run Master Pipeline (One Command)
-To rebuild the dataset from raw files, run data tests, train all models with GroupKFold CV, evaluate holdout metrics, and execute all tests:
-```bash
-python run_pipeline.py
-```
-
-### Step 3: Launch Interactive Web Application
+### Step 2: Launch Interactive Web Application (Works Immediately After Clone)
+Because the compressed production model `modelling/model.joblib` (19.27 MB) is included in the repository, you can launch the app right away:
 ```bash
 streamlit run streamlit_app.py
 ```
-The app features:
-1. **Dữ liệu (Data):** Filterable table of verified listings with CSV export.
-2. **Phân tích (EDA):** Interactive price distributions and property type breakdowns.
-3. **Đánh giá (Evaluation):** Holdout performance metrics, residual plots, and segment error analysis.
-4. **Dự đoán (Predict):** Real-time single-property valuation and batch prediction on filtered datasets.
+The app provides 4 synchronized tabs reading `canonical_all_cleaned.csv` and `modelling/model.joblib`:
+1. **Dữ liệu (Data):** Filterable listings table with CSV download and source missingness breakdown.
+2. **Phân tích (EDA):** Interactive Plotly distributions, temporal summaries, and coordinate map.
+3. **Đánh giá (Evaluation):** Exact independent Month 11 metrics (all 3 transparent scopes), diagnostic plots, and segment error table of the served model.
+4. **Dự đoán (Predict):** Single-property valuation (with optional address/road width & automatic hierarchical coordinate fallback) and batch prediction on filtered listings.
 
----
-
-## 4. Individual Pipeline Steps
-
-If you prefer executing stages individually:
-
+### Step 3: Re-run Full Pipeline & Automated Tests (Optional)
 ```bash
-# 1. Rebuild datasets from raw data
-python data_preprocessed/rebuild_dataset.py
+# Rebuilds canonical + monthly folds, runs 14 data tests, retrains models, and runs 8 pipeline/UI tests
+python run_pipeline.py
 
-# 2. Run data parsing tests
-python -m unittest discover -s data_preprocessed -p test_rebuild.py -v
-
-# 3. Train models and generate reports
-python train.py
-
-# 4. Run full test suite
+# Or run the 22 unit tests directly without retraining:
+python -m unittest discover -s data_preprocessed -p "test_*.py" -v
 python -m unittest discover -s tests -v
 ```
 
----
-
-## 5. Experimental Results (Evaluated on Raw Price Scale - Billion VND)
-
-All models are evaluated on the held-out test set ($N=1{,}966$) across the original currency scale (Billion VND):
-
-| Model | 5-Fold CV MAE (tỷ VND) | Test MAE (tỷ VND) | Test RMSE (tỷ VND) | Test $R^2$ (Giá gốc) | Median Absolute Error (tỷ) |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Baseline Median** | $15.00 \pm 0.87$ | $15.47$ | $39.87$ | $-0.090$ | $5.525$ |
-| **Ridge Regression** | $20.40 \pm 11.02$ | $13.43$ | $94.41$ | $-5.112$ | $2.759$ |
-| **Random Forest (Selected)** | $\mathbf{7.43 \pm 0.52}$ | $\mathbf{7.06}$ | $\mathbf{21.92}$ | $\mathbf{0.670}$ | $\mathbf{1.713}$ |
-
-### Key Findings:
-- **Random Forest** achieved the lowest CV MAE and was automatically selected as the deployment model. It reduces MAE by **$54.4\%$** compared to the baseline, with a median error of only **$1.71$ billion VND**.
-- **Segment Breakdown:** Prediction accuracy is highest on **Apartments** (Median Error: $0.78$B) and **Alley Houses** (Median Error: $1.01$B), while luxury villas and street-front properties exhibit higher variance due to extreme right-skewed valuations.
-
-
-## EDA đã rà soát (không thay đổi mô hình)
-
-`EDA_and_Data_Visualization/eda_data_visualize.ipynb` dùng snapshot
-`data/processed/monthly_fold/canonical_all_cleaned.csv`. Số mẫu, thống kê và hình
-được tính từ file; không loại ngầm địa phương/loại nhà. Tương quan và ngoại lệ phục vụ
-model chỉ khảo sát trên train. Phần sai số đọc báo cáo đã lưu của model hiện có.
-
-Cài thêm phụ thuộc notebook và dựng lại EDA bằng đúng môi trường đang dùng:
-
-```powershell
-python -m pip install -r requirements-eda.txt
+### Step 4: Re-build Audited EDA Notebook (Optional)
+`EDA_and_Data_Visualization/eda_data_visualize.ipynb` uses `data/processed/monthly_fold/canonical_all_cleaned.csv` and outputs 13 figures + 20 audit tables under `reports/eda_review/` without touching the model artifact or ML reports:
+```bash
+pip install -r requirements-eda.txt
 python build_audited_eda.py
 ```
 
-Script chỉ ghi notebook và `reports/eda_review/`, không train model hoặc ghi đè
-artifact, pipeline và báo cáo ML. Kiểm tra hash trước/sau để bảo vệ các file đó.
+---
+
+## 4. Official Experimental Results (Independent Month 11 Unseen-Group Holdout, $N = 2{,}220$)
+
+All candidate models are trained on `T8–T10` (`N = 7,306`, **zero overlap** with Month 11 candidate groups), selected strictly by expanding-window development CV MAE (`Fold 1 & Fold 2`, full unfiltered scope), and evaluated on the independent Month 11 holdout (`N = 2,220`, containing extreme properties up to 1,250B VND and 10,000 m²):
+
+### Primary Table — Full Unfiltered Market (`100%` coverage, no target filtering)
+
+| Model | Dev CV MAE (F1–F2) | Test MAE (B VND) | Test RMSE (B VND) | Test $R^2$ (Price) | Test Log-$R^2$ | Median AE (B VND) | MdAPE (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Baseline Median | 15.00 | 16.63 | 51.45 | -0.065 | -0.029 | 5.37 | 67.59% |
+| Ridge (10 core features) | 519.46 | 14.30 | 104.03 | -3.355 | 0.669 | 2.91 | 36.80% |
+| Random Forest (10 core features) | 8.29 | 8.44 | 36.39 | 0.467 | 0.819 | 1.82 | 23.49% |
+| **SmartRealEstateEnsemble (Selected)** | **6.74** | **6.16** | **24.75** | **0.7535** | **0.8876** | **1.33** | **17.15%** |
+
+### Secondary Scopes — Deployable Area Scope (`area <= 225 m²`, `89.1%`) & Post-Hoc IQR Reference (`<= 39B & <= 225 m²`, `82.8%`)
+
+| Model | Area $\le 225\text{ m}^2$: MAE | Area $\le 225\text{ m}^2$: $R^2$ (Price) | Area $\le 225\text{ m}^2$: MedAE / MdAPE | Post-Hoc IQR Ref: MAE / $R^2$ |
+| :--- | :---: | :---: | :---: | :---: |
+| Random Forest (10 core features) | 4.48 B | 0.6681 | 1.52 B / 21.53% | 2.95 B / 0.6451 |
+| **SmartRealEstateEnsemble (Selected)** | **3.32 B** | **0.8066** | **1.17 B / 15.94%** | **2.19 B / 0.7971** |
+
+### Key Takeaways
+- **`SmartRealEstateEnsemble`** (CatBoost RMSE/MAE + LightGBM L2/L1 + XGBoost L2/L1 + ExtraTrees with GroupKFold OOF weights) beats the 10-feature Random Forest baseline across **every single fold and every single scope**: **+0.286** original-scale $R^2$ (`0.467` $\rightarrow$ `0.7535`), **-27.0%** MAE (`8.44B` $\rightarrow$ `6.16B`), **-32.0%** RMSE (`36.39B` $\rightarrow$ `24.75B`), and **$R^2 = 0.8066$** on the deployable residential scope (`area <= 225 m²`, `89.1%` market coverage).
+- Note on historical notebooks: `modelling/ridge_regression.ipynb`, `modelling/random_forest.ipynb`, and `modelling/random_forest_xgboost_ensemble.ipynb` are preserved as earlier exploratory baselines; `modelling/advanced_ensemble_pipeline.ipynb` and `reports/metrics.csv` represent the final audited benchmark.
