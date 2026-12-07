@@ -1,4 +1,4 @@
-"""Shared filtering helpers for the canonical monthly-fold dataset."""
+"""Shared filtering and group-isolation helpers for the canonical monthly-fold dataset."""
 import logging
 
 import numpy as np
@@ -14,6 +14,20 @@ FOLDS = [
 ]
 OUTLIER_COLUMNS = ["price", "area"]
 IQR_MULTIPLIER = 1.5
+
+
+def isolate_validation_groups(train, validation, group_col=GROUP_COLUMN):
+    """Remove validation rows whose candidate group already appeared in train.
+
+    Keeps full historical training rows intact while guaranteeing zero candidate-group
+    overlap between train and validation (unseen-property evaluation).
+    """
+    train_groups = set(train[group_col].dropna())
+    in_train = validation[group_col].isin(train_groups)
+    removed_count = int(in_train.sum())
+    overlap_groups = int(validation.loc[in_train, group_col].nunique())
+    isolated_val = validation.loc[~in_train].copy()
+    return isolated_val, removed_count, overlap_groups
 
 
 def filter_iqr_outliers(train, validation):

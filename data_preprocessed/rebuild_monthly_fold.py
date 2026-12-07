@@ -18,6 +18,7 @@ from monthly_fold_utils import (
     TIME_COLUMN,
     filter_iqr_outliers,
     filter_model_rows,
+    isolate_validation_groups,
 )
 
 
@@ -193,42 +194,71 @@ def export_folds(cleaned):
     OUTPUT.mkdir(parents=True, exist_ok=True)
     fold_summary = []
     for name, train_months, validation_month in FOLDS:
-        train = eligible.loc[eligible["_month"].isin(train_months)].drop(
+        train_full = eligible.loc[eligible["_month"].isin(train_months)].drop(
             columns=["_month", "_group"]
         )
-        validation = eligible.loc[eligible["_month"].eq(validation_month)].drop(
+        validation_raw = eligible.loc[eligible["_month"].eq(validation_month)].drop(
             columns=["_month", "_group"]
         )
-        if train.empty or validation.empty:
+        if train_full.empty or validation_raw.empty:
             raise ValueError(f"{name} has empty train or validation data")
 
-        train, validation, train_removed, validation_removed, bounds = (
-            filter_iqr_outliers(train, validation)
+        # Strict group isolation: exclude validation rows whose candidate group
+        # already appeared in the training history.
+        validation_full, shared_val_rows_removed, shared_groups_detected = (
+            isolate_validation_groups(train_full, validation_raw, group_col=GROUP_COLUMN)
         )
-        if train.empty or validation.empty:
-            raise ValueError(f"{name} became empty after IQR outlier filtering")
-        if train[TIME_COLUMN].max() >= validation[TIME_COLUMN].min():
+        if validation_full.empty:
+            raise ValueError(f"{name} validation became empty after group isolation")
+        if train_full[TIME_COLUMN].max() >= validation_full[TIME_COLUMN].min():
             raise ValueError(f"{name} violates chronological order")
+        overlap_full = set(train_full[GROUP_COLUMN].dropna()) & set(validation_full[GROUP_COLUMN].dropna())
+        if overlap_full:
+            raise ValueError(f"{name} still has {len(overlap_full)} overlapping candidate groups")
 
-        overlap = set(train[GROUP_COLUMN].dropna()) & set(validation[GROUP_COLUMN].dropna())
+        # Also export IQR-filtered subset strictly for secondary historical scope reporting.
+        train_iqr, validation_iqr, train_removed, validation_removed, bounds = (
+            filter_iqr_outliers(train_full, validation_full)
+        )
+        if train_iqr.empty or validation_iqr.empty:
+            raise ValueError(f"{name} became empty after IQR outlier filtering")
+
+        area_upper = bounds["area"]["upper"]
+        val_area_scoped = validation_full.loc[validation_full["area"].le(area_upper)]
+
         folder = OUTPUT / name
         folder.mkdir(parents=True, exist_ok=True)
-        train.to_csv(folder / "train.csv", index=False, encoding="utf-8-sig")
-        validation.to_csv(folder / "validation.csv", index=False, encoding="utf-8-sig")
+        # Primary evaluation splits: full group-isolated train & validation (NO target filtering!)
+        train_full.to_csv(folder / "train_full.csv", index=False, encoding="utf-8-sig")
+        validation_full.to_csv(folder / "validation_full.csv", index=False, encoding="utf-8-sig")
+        # Secondary IQR-filtered splits (strictly group-isolated, for scoped comparison)
+        train_iqr.to_csv(folder / "train.csv", index=False, encoding="utf-8-sig")
+        validation_iqr.to_csv(folder / "validation.csv", index=False, encoding="utf-8-sig")
+
         fold_summary.append({
             "fold": name,
-            "train_rows": len(train),
-            "validation_rows": len(validation),
+            "train_full_rows": len(train_full),
+            "validation_raw_rows": len(validation_raw),
+            "validation_shared_group_rows_removed": shared_val_rows_removed,
+            "shared_groups_removed": shared_groups_detected,
+            "validation_full_rows": len(validation_full),
+            "shared_candidate_groups": len(overlap_full),
+            "validation_area_scoped_rows": len(val_area_scoped),
+            "validation_area_scoped_coverage_pct": round(len(val_area_scoped) / len(validation_full) * 100.0, 2),
+            "train_rows": len(train_iqr),
+            "validation_rows": len(validation_iqr),
+            "validation_iqr_coverage_pct": round(len(validation_iqr) / len(validation_full) * 100.0, 2),
             "train_outliers_removed": train_removed,
             "validation_outliers_removed": validation_removed,
-            "shared_candidate_groups": len(overlap),
             "iqr_bounds": json.dumps(bounds),
         })
         logging.info(
-            "%s: train=%d, validation=%d, outliers removed train/validation=%d/%d, "
-            "shared groups=%d, IQR bounds=%s",
-            name, len(train), len(validation), train_removed, validation_removed,
-            len(overlap), bounds,
+            "%s: full train/val=%d/%d (removed %d shared-group val rows across %d groups; remaining overlap=%d), "
+            "area<=%.1fm2 val=%d (%.1f%%), IQR train/val=%d/%d (%.1f%%)",
+            name, len(train_full), len(validation_full), shared_val_rows_removed,
+            shared_groups_detected, len(overlap_full), area_upper,
+            len(val_area_scoped), len(val_area_scoped) / len(validation_full) * 100.0,
+            len(train_iqr), len(validation_iqr), len(validation_iqr) / len(validation_full) * 100.0,
         )
     pd.DataFrame(fold_summary).to_csv(
         OUTPUT / "fold_summary.csv", index=False, encoding="utf-8-sig"

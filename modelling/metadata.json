@@ -12,18 +12,40 @@
     "legal",
     "interior"
   ],
+  "input_columns": [
+    "area",
+    "front_width",
+    "n_bedrooms",
+    "n_bathrooms",
+    "n_floors",
+    "city_province",
+    "district",
+    "property_type",
+    "legal",
+    "interior",
+    "front_road_width",
+    "latitude",
+    "longitude",
+    "address",
+    "title",
+    "source",
+    "raw__facing_direction",
+    "raw__balcony_direction",
+    "raw__dimension_2"
+  ],
+  "evaluation_protocol": "Chronological expanding-window + strict GroupKFold isolation (trained on T8-T10, evaluated on independent T11 unseen groups)",
   "target": "asking_price_billion_vnd",
   "returns_original_price": true,
   "baseline": false,
   "params": {
     "ensemble_weights": {
-      "catboost_rmse": 0.2601,
-      "catboost_mae": 0.0996,
-      "lgbm_l2": 0.2429,
-      "lgbm_l1": 0.0586,
+      "catboost_rmse": 0.0,
+      "catboost_mae": 0.244,
+      "lgbm_l2": 0.7429,
+      "lgbm_l1": 0.0,
       "xgb_l2": 0.0,
-      "xgb_l1": 0.0,
-      "extratrees": 0.3388
+      "xgb_l1": 0.0131,
+      "extratrees": 0.0
     }
   },
   "versions": {

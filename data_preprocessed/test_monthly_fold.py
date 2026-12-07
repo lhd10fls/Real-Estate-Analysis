@@ -1,9 +1,10 @@
+from pathlib import Path
 import unittest
 
 import pandas as pd
 
-from monthly_fold_utils import filter_iqr_outliers, filter_model_rows
-from rebuild_monthly_fold import clean_coordinates, review_and_correct_price_labels
+from monthly_fold_utils import GROUP_COLUMN, TIME_COLUMN, filter_iqr_outliers, filter_model_rows, isolate_validation_groups
+from rebuild_monthly_fold import OUTPUT, clean_coordinates, review_and_correct_price_labels
 
 
 class ModelEligibilityTests(unittest.TestCase):
@@ -94,6 +95,30 @@ class ModelEligibilityTests(unittest.TestCase):
         self.assertAlmostEqual(cleaned.loc[1, "price"], 0.0249)
         self.assertEqual(audit.loc[0, "review_status"], "auto_corrected")
         self.assertEqual(audit.loc[1, "review_status"], "manual_review_required")
+
+    def test_isolate_validation_groups_removes_all_overlapping_groups(self):
+        train = pd.DataFrame({
+            "record_id": ["a", "b"],
+            GROUP_COLUMN: ["g1", "g2"],
+        })
+        val = pd.DataFrame({
+            "record_id": ["c", "d", "e"],
+            GROUP_COLUMN: ["g2", "g3", "g1"],
+        })
+        isolated, removed, overlap_groups = isolate_validation_groups(train, val)
+        self.assertEqual(removed, 2)
+        self.assertEqual(overlap_groups, 2)
+        self.assertEqual(isolated["record_id"].tolist(), ["d"])
+        self.assertTrue(set(train[GROUP_COLUMN]).isdisjoint(set(isolated[GROUP_COLUMN])))
+
+    def test_exported_monthly_folds_have_zero_group_overlap_and_strict_chronology(self):
+        for name in ("fold_1", "fold_2", "fold_3"):
+            folder = OUTPUT / name
+            for tr_file, va_file in (("train_full.csv", "validation_full.csv"), ("train.csv", "validation.csv")):
+                tr = pd.read_csv(folder / tr_file, low_memory=False)
+                va = pd.read_csv(folder / va_file, low_memory=False)
+                self.assertTrue(set(tr[GROUP_COLUMN].dropna()).isdisjoint(set(va[GROUP_COLUMN].dropna())))
+                self.assertLess(pd.to_datetime(tr[TIME_COLUMN]).max(), pd.to_datetime(va[TIME_COLUMN]).min())
 
 
 if __name__ == "__main__":

@@ -28,7 +28,8 @@ desktop.ini
 *.log
 .ipynb_checkpoints/
 reports/.mplconfig/
+catboost_info/
 
-# Trained model: regenerate using train.py
-modelling/model.joblib
+# Ignore oversized experimental joblib models, but keep the single compressed production artifact (<25 MB)
 modelling/*.joblib
+!modelling/model.joblib

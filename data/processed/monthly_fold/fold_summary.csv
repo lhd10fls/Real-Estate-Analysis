@@ -1,4 +1,4 @@
-﻿fold,train_rows,validation_rows,train_outliers_removed,validation_outliers_removed,shared_candidate_groups,iqr_bounds
-fold_1,1226,2091,228,370,49,"{""price"": {""lower"": -18.249999999999996, ""upper"": 40.55}, ""area"": {""lower"": -41.375000000000014, ""upper"": 226.425}}"
-fold_2,3316,2895,599,496,108,"{""price"": {""lower"": -17.775, ""upper"": 40.265}, ""area"": {""lower"": -39.0, ""upper"": 225.0}}"
-fold_3,6186,1997,1120,391,138,"{""price"": {""lower"": -17.0, ""upper"": 39.0}, ""area"": {""lower"": -39.0, ""upper"": 225.0}}"
+﻿fold,train_full_rows,validation_raw_rows,validation_shared_group_rows_removed,shared_groups_removed,validation_full_rows,shared_candidate_groups,validation_area_scoped_rows,validation_area_scoped_coverage_pct,train_rows,validation_rows,validation_iqr_coverage_pct,train_outliers_removed,validation_outliers_removed,iqr_bounds
+fold_1,1454,2461,61,49,2400,0,2156,89.83,1226,2030,84.58,228,370,"{""price"": {""lower"": -18.249999999999996, ""upper"": 40.55}, ""area"": {""lower"": -41.375000000000014, ""upper"": 226.425}}"
+fold_2,3915,3391,147,113,3244,0,2915,89.86,3316,2753,84.86,599,491,"{""price"": {""lower"": -17.775, ""upper"": 40.265}, ""area"": {""lower"": -39.0, ""upper"": 225.0}}"
+fold_3,7306,2388,168,148,2220,0,1979,89.14,6186,1839,82.84,1120,381,"{""price"": {""lower"": -17.0, ""upper"": 39.0}, ""area"": {""lower"": -39.0, ""upper"": 225.0}}"

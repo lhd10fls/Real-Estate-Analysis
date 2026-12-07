@@ -1,7 +1,17 @@
-"""Reproducible grouped holdout & monthly expanding-window training and evaluation pipeline.
+"""Unified, leak-free temporal + group-isolated training and evaluation pipeline.
 
-Model selection strictly uses cross-validation MAE on the original billion-VND scale
-and never consults the holdout test set.
+Protocol:
+- Expanding-window development CV: Fold 1 (T8 -> T9) and Fold 2 (T8-T9 -> T10),
+  strictly group-isolated (train candidate groups disjoint from validation groups).
+- Independent final holdout: Fold 3 (T8-T10 -> T11 unseen groups, N=2,220).
+- Primary evaluation scope: ALL eligible unseen-group listings (NO target filtering).
+- Secondary scopes reported transparently:
+    1. Feature-scoped residential (area <= train IQR area bound, ~89% coverage,
+       deployable because area is known prior to prediction).
+    2. Historical IQR reference scope (price <= train IQR upper & area <= area upper,
+       explicitly marked as post-hoc reference scope, never claimed as full-market MAE).
+- Single compressed production artifact (`modelling/model.joblib`, <25 MB) is the exact
+  Fold-3 evaluated model so App, Tests, and Report share 100% identical parity.
 """
 from pathlib import Path
 import hashlib
@@ -18,19 +28,20 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from sklearn.base import clone
 from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import GroupKFold
 
-from ml_pipeline import FEATURES, SmartRealEstateEnsemble, make_model
+from ml_pipeline import EXTENDED_OPTIONAL_COLUMNS, FEATURES, SmartRealEstateEnsemble, make_model
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'data' / 'processed'
 FOLD_DIR = DATA / 'monthly_fold'
 OUT = ROOT / 'modelling'
 REPORT = ROOT / 'reports'
+ALL_MODEL_INPUT_COLS = FEATURES + EXTENDED_OPTIONAL_COLUMNS
 
 
 def compute_metrics(y_true, y_pred):
@@ -41,258 +52,241 @@ def compute_metrics(y_true, y_pred):
         'mae_billion': float(mean_absolute_error(y_true, y_pred)),
         'rmse_billion': float(np.sqrt(mean_squared_error(y_true, y_pred))),
         'r2_price': float(r2_score(y_true, y_pred)),
+        'r2_log_price': float(r2_score(np.log1p(y_true), np.log1p(np.clip(y_pred, 0.0, None)))),
         'median_absolute_error_billion': float(np.median(abs_err)),
         'mdape_pct': float(np.median(abs_err / y_true) * 100.0),
     }
 
 
-def load_split(split):
-    x = pd.read_csv(DATA / f'X_{split}.csv')
-    y = pd.read_csv(DATA / f'y_{split}.csv')
-    assert x.record_id.equals(y.record_id)
-    return x.record_id, x, y.price
+def load_fold_full(fold_num):
+    folder = FOLD_DIR / f'fold_{fold_num}'
+    tr = pd.read_csv(folder / 'train_full.csv', low_memory=False)
+    va = pd.read_csv(folder / 'validation_full.csv', low_memory=False)
+    assert set(tr['candidate_group_id'].dropna()).isdisjoint(set(va['candidate_group_id'].dropna()))
+    assert pd.to_datetime(tr['posted_date']).max() < pd.to_datetime(va['posted_date']).min()
+    return tr, va
 
 
-def evaluate_group_cv(estimator, X_df, y_series, folds, is_baseline=False):
-    maes, rmses, r2s = [], [], []
+def fit_and_predict(name, estimator, tr_df, va_df, is_baseline=False, uses_extended=False):
+    y_tr = tr_df['price'].to_numpy(dtype=float)
+    groups_tr = tr_df['candidate_group_id'].to_numpy()
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        for tr_idx, va_idx in folds:
-            if is_baseline:
-                est = DummyRegressor(strategy='median')
-                est.fit(np.zeros((len(tr_idx), 1)), y_series.iloc[tr_idx])
-                pred = est.predict(np.zeros((len(va_idx), 1)))
-            else:
-                from sklearn.base import clone
-                est = clone(estimator)
-                est.fit(X_df.iloc[tr_idx], y_series.iloc[tr_idx])
-                pred = est.predict(X_df.iloc[va_idx])
-            m = compute_metrics(y_series.iloc[va_idx], pred)
-            maes.append(m['mae_billion'])
-            rmses.append(m['rmse_billion'])
-            r2s.append(m['r2_price'])
-    return {
-        'cv_mae': float(np.mean(maes)),
-        'cv_mae_std': float(np.std(maes)),
-        'cv_rmse': float(np.mean(rmses)),
-        'cv_rmse_std': float(np.std(rmses)),
-        'cv_r2': float(np.mean(r2s)),
-        'cv_r2_std': float(np.std(r2s)),
-    }
-
-
-def run_monthly_expanding_window():
-    """Train and evaluate SmartRealEstateEnsemble on the 3 cleaned monthly folds."""
-    if not (FOLD_DIR / 'fold_1' / 'train.csv').is_file():
-        print('Monthly fold directory not found; skipping monthly expanding-window evaluation.', flush=True)
-        return None
-
-    print('\n=== MONTHLY EXPANDING-WINDOW EVALUATION (FULL GEOSPATIAL + DOMAIN FEATURES) ===', flush=True)
-    metric_rows = []
-    pred_frames = []
-    fold_weights = {}
-
-    for fold_num in (1, 2, 3):
-        tr = pd.read_csv(FOLD_DIR / f'fold_{fold_num}' / 'train.csv', low_memory=False)
-        va = pd.read_csv(FOLD_DIR / f'fold_{fold_num}' / 'validation.csv', low_memory=False)
-        ens = SmartRealEstateEnsemble(n_oof_splits=5, random_state=42, use_sample_weights=True)
-        ens.fit(tr, tr['price'])
-        fold_weights[f'fold_{fold_num}'] = ens.weights_
-        comps = ens.predict_components(va)
-        y_va = va['price'].to_numpy(dtype=float)
-
-        for model_name, pred in comps.items():
-            m = compute_metrics(y_va, pred)
-            metric_rows.append({
-                'fold': fold_num,
-                'model': model_name,
-                'train_rows': len(tr),
-                'validation_rows': len(va),
-                'MAE': m['mae_billion'],
-                'RMSE': m['rmse_billion'],
-                'R2': m['r2_price'],
-                'MedAE': m['median_absolute_error_billion'],
-                'MdAPE': m['mdape_pct'],
-            })
-            if model_name in ('lgbm_l2', 'xgb_l2', 'catboost_rmse', 'extratrees', 'ensemble'):
-                pred_frames.append(pd.DataFrame({
-                    'fold': fold_num,
-                    'model': 'SmartRealEstateEnsemble' if model_name == 'ensemble' else model_name,
-                    'record_id': va['record_id'].to_numpy(),
-                    'actual_price': y_va,
-                    'predicted_price': pred,
-                }))
-        ens_m = [r for r in metric_rows if r['fold'] == fold_num and r['model'] == 'ensemble'][0]
-        print(
-            f"Fold {fold_num} (train={len(tr):,}, val={len(va):,}) | "
-            f"Ensemble MAE={ens_m['MAE']:.3f}B, RMSE={ens_m['RMSE']:.3f}B, "
-            f"R2={ens_m['R2']:.4f}, MedAE={ens_m['MedAE']:.3f}B, MdAPE={ens_m['MdAPE']:.2f}%",
-            flush=True,
-        )
-
-    metrics_df = pd.DataFrame(metric_rows)
-    preds_df = pd.concat(pred_frames, ignore_index=True)
-
-    metrics_df.to_csv(REPORT / 'monthly_fold_model_comparison.csv', index=False)
-    metrics_df.to_csv(REPORT / 'rf_xgboost_ensemble_monthly_fold_coordinates_metrics.csv', index=False)
-    preds_df.to_csv(REPORT / 'rf_xgboost_ensemble_monthly_fold_coordinates_predictions.csv', index=False)
-
-    # Refit production geospatial ensemble on deduplicated union of monthly folds
-    all_fold_rows = pd.concat(
-        [pd.read_csv(FOLD_DIR / f'fold_{i}' / p, low_memory=False)
-         for i in (1, 2, 3) for p in ('train.csv', 'validation.csv')],
-        ignore_index=True,
-    ).drop_duplicates('record_id').reset_index(drop=True)
-    full_geo_ens = SmartRealEstateEnsemble(n_oof_splits=5, random_state=42, use_sample_weights=True)
-    full_geo_ens.fit(all_fold_rows, all_fold_rows['price'])
-    joblib.dump(
-        {
-            'model': full_geo_ens,
-            'name': 'SmartRealEstateEnsemble (Geospatial + Domain)',
-            'weights_by_fold': fold_weights,
-            'full_fit_weights': full_geo_ens.weights_,
-            'returns_original_price': True,
-        },
-        OUT / 'advanced_ensemble_monthly_fold.joblib',
-    )
-
-    # Diagnostic figure comparing upgraded ensemble vs previous baseline across folds
-    ens_only = metrics_df[metrics_df['model'] == 'ensemble'].sort_values('fold')
-    ens_preds_f3 = preds_df[(preds_df['fold'] == 3) & (preds_df['model'] == 'SmartRealEstateEnsemble')]
-
-    fig, axes = plt.subplots(1, 3, figsize=(16, 4.8))
-    # Panel 1: Fold-by-fold MAE comparison vs old team baseline (2.892, 2.574, 2.406)
-    old_mae = [2.8916, 2.5743, 2.4060]
-    x_pos = np.arange(3)
-    w = 0.35
-    axes[0].bar(x_pos - w / 2, old_mae, width=w, label='Old RF+XGB (75/25)', color='#b0b8c1', edgecolor='black')
-    axes[0].bar(x_pos + w / 2, ens_only['MAE'].to_numpy(), width=w, label='Upgraded Ensemble', color='#277c74', edgecolor='black')
-    axes[0].set_xticks(x_pos)
-    axes[0].set_xticklabels(['Fold 1 (T8->T9)', 'Fold 2 (T8-9->T10)', 'Fold 3 (T8-10->T11)'])
-    axes[0].set_ylabel('MAE (Billion VND)')
-    axes[0].set_title('Monthly Fold MAE: Before vs After')
-    axes[0].legend()
-    axes[0].grid(axis='y', linestyle='--', alpha=0.5)
-
-    # Panel 2: Fold-by-fold R2 comparison vs old team baseline (0.7315, 0.7803, 0.7933)
-    old_r2 = [0.7315, 0.7803, 0.7933]
-    axes[1].bar(x_pos - w / 2, old_r2, width=w, label='Old RF+XGB (75/25)', color='#b0b8c1', edgecolor='black')
-    axes[1].bar(x_pos + w / 2, ens_only['R2'].to_numpy(), width=w, label='Upgraded Ensemble', color='#2b7bba', edgecolor='black')
-    axes[1].set_xticks(x_pos)
-    axes[1].set_xticklabels(['Fold 1', 'Fold 2', 'Fold 3'])
-    axes[1].set_ylim(0.65, 0.88)
-    axes[1].set_ylabel('R² Score')
-    axes[1].set_title('Monthly Fold R²: Before vs After')
-    axes[1].legend()
-    axes[1].grid(axis='y', linestyle='--', alpha=0.5)
-
-    # Panel 3: Fold 3 Actual vs Predicted scatter
-    axes[2].scatter(ens_preds_f3['actual_price'], ens_preds_f3['predicted_price'], s=10, alpha=0.35, color='#277c74')
-    lim = max(ens_preds_f3['actual_price'].max(), ens_preds_f3['predicted_price'].max())
-    axes[2].plot([0, lim], [0, lim], color='#bb6259', linewidth=1.8, linestyle='--')
-    axes[2].set_xlabel('Actual Price (Billion VND)')
-    axes[2].set_ylabel('Predicted Price (Billion VND)')
-    axes[2].set_title(f"Fold 3 Actual vs Predicted (R²={ens_only.iloc[2]['R2']:.4f})")
-    axes[2].grid(True, linestyle='--', alpha=0.4)
-
-    fig.tight_layout()
-    fig.savefig(REPORT / 'monthly_fold_diagnostics.png', dpi=150)
-    plt.close(fig)
-
-    summary = metrics_df.groupby('model')[['MAE', 'RMSE', 'R2', 'MedAE', 'MdAPE']].mean().sort_values('MAE')
-    print('\nMonthly Expanding-Window 3-Fold Mean Summary:', flush=True)
-    print(summary.round(4).to_string(), flush=True)
-    return {'summary': summary.to_dict(orient='index'), 'fold_weights': fold_weights}
+        if is_baseline:
+            est = DummyRegressor(strategy='median').fit(np.zeros((len(tr_df), 1)), y_tr)
+            pred = est.predict(np.zeros((len(va_df), 1)))
+            return est, pred, None
+        est = clone(estimator)
+        if uses_extended:
+            in_cols = [c for c in ALL_MODEL_INPUT_COLS if c in tr_df.columns]
+            est.fit(tr_df[in_cols], y_tr, groups=groups_tr)
+            comps = est.predict_components(va_df[in_cols]) if hasattr(est, 'predict_components') else None
+            pred = comps['ensemble'] if comps is not None else est.predict(va_df[in_cols])
+            return est, pred, comps
+        est.fit(tr_df[FEATURES], y_tr)
+        pred = est.predict(va_df[FEATURES])
+        return est, pred, None
 
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     REPORT.mkdir(parents=True, exist_ok=True)
 
-    # Part A: Group-Isolated Holdout Pipeline (Production 10-feature model for Streamlit)
-    print('=== GROUP-ISOLATED HOLDOUT EVALUATION (10 CORE FEATURES) ===', flush=True)
-    ids, x, y = load_split('train')
-    manifest = pd.read_csv(DATA / 'split_manifest.csv').set_index('record_id')
-    groups_train = manifest.loc[ids, 'candidate_group_id'].to_numpy()
-    gkf = GroupKFold(n_splits=5)
-    folds = list(gkf.split(x, y, groups=groups_train))
+    # Remove legacy duplicate artifact if present so only one canonical model exists.
+    legacy_artifact = OUT / 'advanced_ensemble_monthly_fold.joblib'
+    if legacy_artifact.exists():
+        legacy_artifact.unlink()
 
-    pd.DataFrame([
-        {'record_id': ids.iloc[i], 'validation_fold': fi + 1}
-        for fi, (_, va_idx) in enumerate(folds) for i in va_idx
-    ]).to_csv(REPORT / 'cv_folds.csv', index=False)
+    fold_summary = pd.read_csv(FOLD_DIR / 'fold_summary.csv').set_index('fold')
+    folds = {i: load_fold_full(i) for i in (1, 2, 3)}
 
-    features = x[FEATURES]
-    features.assign(price=y).describe(include='all').to_csv(REPORT / 'train_summary.csv')
-    features.isna().mean().rename('missing_fraction').to_csv(REPORT / 'train_missingness.csv')
+    # Export train-only summary diagnostics for Fold 3 (T8-T10 development set)
+    tr3, va3 = folds[3]
+    tr3[FEATURES].assign(price=tr3['price']).describe(include='all').to_csv(REPORT / 'train_summary.csv')
+    tr3[FEATURES].isna().mean().rename('missing_fraction').to_csv(REPORT / 'train_missingness.csv')
 
     fig, axes = plt.subplots(1, 2, figsize=(11, 4))
-    axes[0].hist(y, bins=60, color='#277c74')
-    axes[0].set(xlabel='Asking price (billion VND)', ylabel='Train listings')
-    axes[1].hist(np.log1p(y), bins=40, color='#bb6259')
-    axes[1].set(xlabel='log1p(price)', ylabel='Train listings')
+    axes[0].hist(tr3['price'].clip(upper=100), bins=60, color='#277c74')
+    axes[0].set(xlabel='Asking price clipped at 100B (billion VND)', ylabel='Train listings (T8-T10)')
+    axes[1].hist(np.log1p(tr3['price']), bins=40, color='#bb6259')
+    axes[1].set(xlabel='log1p(price)', ylabel='Train listings (T8-T10)')
     fig.tight_layout()
     fig.savefig(REPORT / 'train_price_distribution.png', dpi=150)
     plt.close(fig)
 
     candidates = [
-        ('Baseline median', DummyRegressor(strategy='median'), True),
-        ('Ridge', make_model(Ridge(solver='lsqr', alpha=100.0), scale=True), False),
-        ('Random Forest', make_model(RandomForestRegressor(
+        ('Baseline median', DummyRegressor(strategy='median'), True, False),
+        ('Ridge (10 core features)', make_model(Ridge(solver='lsqr', alpha=100.0), scale=True), False, False),
+        ('Random Forest (10 core features)', make_model(RandomForestRegressor(
             n_estimators=160, max_depth=24, min_samples_leaf=2, max_features=1.0, random_state=42, n_jobs=-1
-        )), False),
+        )), False, False),
         ('SmartRealEstateEnsemble', SmartRealEstateEnsemble(
             n_oof_splits=5, random_state=42, use_sample_weights=True
-        ), False),
+        ), False, True),
     ]
 
-    records = []
-    fitted_models = {}
-    for name, estimator, is_base in candidates:
-        print(f'Evaluating {name} (5 grouped folds)...', flush=True)
-        cv_stats = evaluate_group_cv(estimator, features, y, folds, is_baseline=is_base)
-        records.append({'model': name, **cv_stats})
-        print(f"  CV MAE={cv_stats['cv_mae']:.3f} +/- {cv_stats['cv_mae_std']:.3f} | CV R2={cv_stats['cv_r2']:.4f}", flush=True)
+    all_scope_rows = []
+    component_rows = []
+    fold3_models = {}
+    fold3_preds = pd.DataFrame({
+        'record_id': va3['record_id'].to_numpy(),
+        'actual_price': va3['price'].to_numpy(dtype=float),
+    })
+    fold_weights = {}
+    monthly_pred_frames = []
 
-        # Fit on full training split
-        with warnings.catch_warnings():
-            warnings.simplefilter('ignore')
-            if is_base:
-                est_full = DummyRegressor(strategy='median').fit(np.zeros((len(features), 1)), y)
-            else:
-                from sklearn.base import clone
-                est_full = clone(estimator).fit(features, y)
-        fitted_models[name] = est_full
+    print('=== LEAK-FREE EXPANDING-WINDOW EVALUATION (GROUP-ISOLATED, FULL + SCOPED) ===', flush=True)
+    for name, est_proto, is_base, uses_ext in candidates:
+        print(f'\nEvaluating {name} across 3 chronological group-isolated folds...', flush=True)
+        for fold_num in (1, 2, 3):
+            tr_df, va_df = folds[fold_num]
+            bounds = json.loads(fold_summary.loc[f'fold_{fold_num}', 'iqr_bounds'])
+            area_upper = bounds['area']['upper']
+            price_upper = bounds['price']['upper']
 
-    selected = min(records, key=lambda r: r['cv_mae'])['model']
-    selected_weights = getattr(fitted_models[selected], 'weights_', {})
+            fitted, pred, comps = fit_and_predict(name, est_proto, tr_df, va_df, is_base, uses_ext)
+            assert np.isfinite(pred).all() and (pred > 0).all()
+
+            y_va = va_df['price'].to_numpy(dtype=float)
+            mask_full = np.ones(len(va_df), dtype=bool)
+            mask_area = (va_df['area'] <= area_upper).to_numpy()
+            mask_iqr = ((va_df['area'] <= area_upper) & (va_df['price'] <= price_upper)).to_numpy()
+
+            scopes = [
+                ('full_unfiltered', mask_full, f'All eligible unseen-group listings (N={mask_full.sum()})'),
+                ('area_scoped', mask_area, f'Feature-scoped area <= {area_upper:.1f} m2 (deployable, N={mask_area.sum()})'),
+                ('iqr_reference', mask_iqr, f'Post-hoc IQR reference price <= {price_upper:.1f}B & area <= {area_upper:.1f}m2 (N={mask_iqr.sum()})'),
+            ]
+            for scope_key, mask, scope_desc in scopes:
+                m = compute_metrics(y_va[mask], pred[mask])
+                all_scope_rows.append({
+                    'fold': fold_num,
+                    'model': name,
+                    'scope': scope_key,
+                    'scope_description': scope_desc,
+                    'train_rows': len(tr_df),
+                    'validation_rows': int(mask.sum()),
+                    'coverage_pct': round(float(mask.mean() * 100.0), 2),
+                    **m,
+                })
+
+            if comps is not None:
+                fold_weights[f'fold_{fold_num}'] = fitted.weights_
+                for comp_name, comp_pred in comps.items():
+                    for scope_key, mask, _ in scopes:
+                        cm = compute_metrics(y_va[mask], comp_pred[mask])
+                        component_rows.append({
+                            'fold': fold_num,
+                            'model': comp_name,
+                            'scope': scope_key,
+                            'train_rows': len(tr_df),
+                            'validation_rows': int(mask.sum()),
+                            'coverage_pct': round(float(mask.mean() * 100.0), 2),
+                            'MAE': cm['mae_billion'],
+                            'RMSE': cm['rmse_billion'],
+                            'R2': cm['r2_price'],
+                            'R2_log': cm['r2_log_price'],
+                            'MedAE': cm['median_absolute_error_billion'],
+                            'MdAPE': cm['mdape_pct'],
+                        })
+                monthly_pred_frames.append(pd.DataFrame({
+                    'fold': fold_num,
+                    'model': name,
+                    'record_id': va_df['record_id'].to_numpy(),
+                    'actual_price': y_va,
+                    'predicted_price': pred,
+                    'in_area_scope': mask_area,
+                    'in_iqr_reference': mask_iqr,
+                }))
+
+            if fold_num == 3:
+                fold3_models[name] = fitted
+                fold3_preds[name] = pred
+
+            m_full = [r for r in all_scope_rows if r['fold'] == fold_num and r['model'] == name and r['scope'] == 'full_unfiltered'][0]
+            m_area = [r for r in all_scope_rows if r['fold'] == fold_num and r['model'] == name and r['scope'] == 'area_scoped'][0]
+            m_iqr = [r for r in all_scope_rows if r['fold'] == fold_num and r['model'] == name and r['scope'] == 'iqr_reference'][0]
+            print(
+                f"  Fold {fold_num} | FULL: MAE={m_full['mae_billion']:.2f}B, MedAE={m_full['median_absolute_error_billion']:.2f}B, MdAPE={m_full['mdape_pct']:.1f}%, LogR2={m_full['r2_log_price']:.4f}"
+                f" | AREA<={area_upper:.0f}m2: MAE={m_area['mae_billion']:.2f}B, MedAE={m_area['median_absolute_error_billion']:.2f}B"
+                f" | IQR ref: MAE={m_iqr['mae_billion']:.2f}B, R2={m_iqr['r2_price']:.4f}",
+                flush=True,
+            )
+
+    scope_df = pd.DataFrame(all_scope_rows)
+    comp_df = pd.DataFrame(component_rows)
+    scope_df.to_csv(REPORT / 'monthly_fold_scope_summary.csv', index=False)
+    comp_df.to_csv(REPORT / 'monthly_fold_model_comparison.csv', index=False)
+    comp_df[comp_df['scope'] == 'iqr_reference'].to_csv(
+        REPORT / 'rf_xgboost_ensemble_monthly_fold_coordinates_metrics.csv', index=False
+    )
+    pd.concat(monthly_pred_frames, ignore_index=True).to_csv(
+        REPORT / 'rf_xgboost_ensemble_monthly_fold_coordinates_predictions.csv', index=False
+    )
+
+    # Model selection strictly on development folds (Fold 1 & Fold 2) FULL unfiltered MAE!
+    dev_df = scope_df[(scope_df['fold'].isin([1, 2])) & (scope_df['scope'] == 'full_unfiltered')]
+    dev_summary = dev_df.groupby('model').agg(
+        cv_mae=('mae_billion', 'mean'),
+        cv_mae_std=('mae_billion', 'std'),
+        cv_med_ae=('median_absolute_error_billion', 'mean'),
+        cv_mdape=('mdape_pct', 'mean'),
+        cv_r2_log=('r2_log_price', 'mean'),
+    ).reset_index()
+
+    holdout_full = scope_df[(scope_df['fold'] == 3) & (scope_df['scope'] == 'full_unfiltered')].set_index('model')
+    holdout_area = scope_df[(scope_df['fold'] == 3) & (scope_df['scope'] == 'area_scoped')].set_index('model')
+    holdout_iqr = scope_df[(scope_df['fold'] == 3) & (scope_df['scope'] == 'iqr_reference')].set_index('model')
+
+    metrics_records = []
+    for _, row in dev_summary.iterrows():
+        m_name = row['model']
+        hf = holdout_full.loc[m_name]
+        ha = holdout_area.loc[m_name]
+        hi = holdout_iqr.loc[m_name]
+        metrics_records.append({
+            'model': m_name,
+            'dev_cv_mae_full': float(row['cv_mae']),
+            'dev_cv_med_ae_full': float(row['cv_med_ae']),
+            'dev_cv_mdape_full': float(row['cv_mdape']),
+            'test_full_mae_billion': float(hf['mae_billion']),
+            'test_full_rmse_billion': float(hf['rmse_billion']),
+            'test_full_r2_price': float(hf['r2_price']),
+            'test_full_r2_log': float(hf['r2_log_price']),
+            'test_full_med_ae_billion': float(hf['median_absolute_error_billion']),
+            'test_full_mdape_pct': float(hf['mdape_pct']),
+            'test_area_scoped_mae_billion': float(ha['mae_billion']),
+            'test_area_scoped_med_ae_billion': float(ha['median_absolute_error_billion']),
+            'test_area_scoped_mdape_pct': float(ha['mdape_pct']),
+            'test_iqr_ref_mae_billion': float(hi['mae_billion']),
+            'test_iqr_ref_r2_price': float(hi['r2_price']),
+        })
+    metrics_table = pd.DataFrame(metrics_records).sort_values('dev_cv_mae_full')
+    selected = str(metrics_table.iloc[0]['model'])
+    selected_model = fold3_models[selected]
+    selected_weights = getattr(selected_model, 'weights_', {})
+
     (OUT / 'selection.json').write_text(
         json.dumps({
             'selected': selected,
-            'criterion': 'minimum 5-fold GroupKFold CV MAE, original price scale',
-            'ensemble_weights': selected_weights,
+            'criterion': 'minimum development expanding-window (Fold 1-2) MAE on full unfiltered group-isolated validation',
+            'holdout_fold': 'fold_3 (train T8-T10 -> independent test T11 unseen groups)',
+            'ensemble_weights_by_fold': fold_weights,
+            'selected_artifact_weights': selected_weights,
         }, indent=2),
         encoding='utf-8',
     )
 
-    test_ids, xt, yt = load_split('test')
-    assert not set(groups_train).intersection(set(manifest.loc[test_ids, 'candidate_group_id']))
-
-    predictions = pd.DataFrame({'record_id': test_ids, 'actual_price': yt})
-    for row in records:
-        name = row['model']
-        est = fitted_models[name]
-        pred = est.predict(np.zeros((len(xt), 1)) if name == 'Baseline median' else xt[FEATURES])
-        assert np.isfinite(pred).all()
-        row.update(compute_metrics(yt, pred))
-        predictions[name] = pred
-
+    # Save ONE single compressed production artifact (<25 MB, exact Fold-3 evaluated model!)
     pkgs = ['pandas', 'numpy', 'scikit-learn', 'catboost', 'lightgbm', 'xgboost', 'joblib', 'streamlit', 'plotly', 'matplotlib']
     versions = {k: importlib.metadata.version(k) for k in pkgs}
+    in_cols_used = [c for c in ALL_MODEL_INPUT_COLS if c in tr3.columns]
     artifact = {
-        'model': fitted_models[selected],
+        'model': selected_model,
         'name': selected,
         'features': FEATURES,
+        'input_columns': in_cols_used,
+        'evaluation_protocol': 'Chronological expanding-window + strict GroupKFold isolation (trained on T8-T10, evaluated on independent T11 unseen groups)',
         'target': 'asking_price_billion_vnd',
         'returns_original_price': True,
         'baseline': selected == 'Baseline median',
@@ -300,47 +294,111 @@ def main():
         'versions': versions,
         'dataset_hashes': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(DATA.glob('*.csv'))},
     }
-    joblib.dump(artifact, OUT / 'model.joblib')
+    joblib.dump(artifact, OUT / 'model.joblib', compress=3)
+    size_mb = (OUT / 'model.joblib').stat().st_size / (1024 * 1024)
+    print(f'\nSaved single compressed artifact: modelling/model.joblib ({size_mb:.2f} MB)', flush=True)
 
+    # Verify exact reload parity on Month 11 independent holdout
     loaded = joblib.load(OUT / 'model.joblib')
-    probe = np.zeros((5, 1)) if artifact['baseline'] else xt[FEATURES].iloc[:5]
-    np.testing.assert_allclose(loaded['model'].predict(probe), fitted_models[selected].predict(probe))
+    probe = va3[in_cols_used].iloc[:8]
+    np.testing.assert_allclose(loaded['model'].predict(probe), fold3_preds[selected].iloc[:8].to_numpy())
 
-    pd.DataFrame(records).to_csv(REPORT / 'metrics.csv', index=False)
-    predictions.to_csv(REPORT / 'test_predictions.csv', index=False)
+    metrics_table.to_csv(REPORT / 'metrics.csv', index=False)
+    fold3_preds.to_csv(REPORT / 'test_predictions.csv', index=False)
 
-    detail = xt[FEATURES].copy()
-    detail['actual'] = yt
-    detail['predicted'] = predictions[selected]
-    detail['source'] = manifest.loc[test_ids, 'source'].to_numpy()
-    detail['price_band'] = pd.cut(yt, [-np.inf, 3, 10, 30, np.inf], labels=['<3', '3-10', '10-30', '>30'], right=False)
+    # Detailed segment errors on FULL unfiltered Month 11 holdout
+    detail = va3[['record_id', 'source', *FEATURES]].copy()
+    detail['actual'] = va3['price'].to_numpy(dtype=float)
+    detail['predicted'] = fold3_preds[selected].to_numpy(dtype=float)
+    detail['price_band'] = pd.cut(detail['actual'], [-np.inf, 3, 10, 30, np.inf], labels=['<3B', '3-10B', '10-30B', '>30B'], right=False)
     segments = []
     for column in ['source', 'property_type', 'city_province', 'price_band']:
         for label, sub in detail.groupby(column, dropna=False, observed=True):
-            vals = compute_metrics(sub.actual, sub.predicted) if len(sub) > 1 else {
-                'mae_billion': float(abs(sub.actual.iloc[0] - sub.predicted.iloc[0])),
-                'rmse_billion': float(abs(sub.actual.iloc[0] - sub.predicted.iloc[0])),
+            vals = compute_metrics(sub['actual'], sub['predicted']) if len(sub) > 1 else {
+                'mae_billion': float(abs(sub['actual'].iloc[0] - sub['predicted'].iloc[0])),
+                'rmse_billion': float(abs(sub['actual'].iloc[0] - sub['predicted'].iloc[0])),
                 'r2_price': None,
-                'median_absolute_error_billion': float(abs(sub.actual.iloc[0] - sub.predicted.iloc[0])),
-                'mdape_pct': float(abs(sub.actual.iloc[0] - sub.predicted.iloc[0]) / sub.actual.iloc[0] * 100.0),
+                'r2_log_price': None,
+                'median_absolute_error_billion': float(abs(sub['actual'].iloc[0] - sub['predicted'].iloc[0])),
+                'mdape_pct': float(abs(sub['actual'].iloc[0] - sub['predicted'].iloc[0]) / sub['actual'].iloc[0] * 100.0),
             }
             segments.append({'dimension': column, 'segment': str(label), 'count': len(sub), **vals})
     pd.DataFrame(segments).to_csv(REPORT / 'segment_errors.csv', index=False)
 
-    detail.insert(0, 'record_id', test_ids)
-    detail['absolute_error'] = (detail.actual - detail.predicted).abs()
+    detail['absolute_error'] = (detail['actual'] - detail['predicted']).abs()
     detail.nlargest(30, 'absolute_error').to_csv(REPORT / 'largest_errors.csv', index=False)
 
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4))
-    axes[0].scatter(yt, predictions[selected], s=8, alpha=0.4, color='#277c74')
-    limit = max(yt.max(), predictions[selected].max())
-    axes[0].plot([0, limit], [0, limit], color='#bb6259')
-    axes[0].set(xlabel='Actual (billion VND)', ylabel='Predicted (billion VND)', title=f'{selected}: Actual vs Predicted')
-    axes[1].scatter(predictions[selected], yt - predictions[selected], s=8, alpha=0.4, color='#277c74')
-    axes[1].axhline(0, color='#bb6259')
-    axes[1].set(xlabel='Predicted (billion VND)', ylabel='Residual (billion VND)', title='Residuals')
+    # Diagnostic plot 1: Independent Month 11 Holdout (Full Log-Log + Residential <= 225 m2)
+    f3_bounds = json.loads(fold_summary.loc['fold_3', 'iqr_bounds'])
+    area_cap = f3_bounds['area']['upper']
+    mask_res = detail['area'] <= area_cap
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.6))
+    axes[0].scatter(np.log1p(detail['actual']), np.log1p(detail['predicted']), s=10, alpha=0.35, color='#277c74')
+    lo_hi = [0, max(np.log1p(detail['actual']).max(), np.log1p(detail['predicted']).max())]
+    axes[0].plot(lo_hi, lo_hi, color='#bb6259', linestyle='--', linewidth=1.6)
+    axes[0].set(
+        xlabel='log1p(Actual Price, Billion VND)',
+        ylabel='log1p(Predicted Price, Billion VND)',
+        title=f'Month 11 Full Holdout (N={len(detail):,}, Log-R²={holdout_full.loc[selected, "r2_log_price"]:.4f})',
+    )
+    axes[0].grid(True, linestyle='--', alpha=0.4)
+
+    res_sub = detail.loc[mask_res]
+    axes[1].scatter(res_sub['actual'].clip(upper=60), res_sub['predicted'].clip(upper=60), s=10, alpha=0.35, color='#2b7bba')
+    axes[1].plot([0, 60], [0, 60], color='#bb6259', linestyle='--', linewidth=1.6)
+    axes[1].set(
+        xlabel='Actual Price (Billion VND, clipped at 60B for view)',
+        ylabel='Predicted Price (Billion VND)',
+        title=f'Residential Scope area <= {area_cap:.0f}m² (N={len(res_sub):,}, MedAE={holdout_area.loc[selected, "median_absolute_error_billion"]:.2f}B)',
+    )
+    axes[1].grid(True, linestyle='--', alpha=0.4)
     fig.tight_layout()
     fig.savefig(REPORT / 'test_diagnostics.png', dpi=150)
+    plt.close(fig)
+
+    # Diagnostic plot 2: Expanding-window model comparison across all 3 folds (Full MedAE + IQR Reference R2)
+    fig, axes = plt.subplots(1, 3, figsize=(16, 4.8))
+    x_pos = np.arange(3)
+    w = 0.25
+    plot_models = [
+        ('Ridge (10 core features)', '#b0b8c1'),
+        ('Random Forest (10 core features)', '#e09f3e'),
+        ('SmartRealEstateEnsemble', '#277c74'),
+    ]
+    for idx_m, (m_label, col) in enumerate(plot_models):
+        sub_f = scope_df[(scope_df['model'] == m_label) & (scope_df['scope'] == 'full_unfiltered')].sort_values('fold')
+        axes[0].bar(x_pos + (idx_m - 1) * w, sub_f['median_absolute_error_billion'], width=w, label=m_label, color=col, edgecolor='black')
+        sub_iqr = scope_df[(scope_df['model'] == m_label) & (scope_df['scope'] == 'iqr_reference')].sort_values('fold')
+        axes[1].bar(x_pos + (idx_m - 1) * w, sub_iqr['r2_price'], width=w, label=m_label, color=col, edgecolor='black')
+
+    axes[0].set_xticks(x_pos)
+    axes[0].set_xticklabels(['Fold 1 (T8→T9)', 'Fold 2 (T8-9→T10)', 'Fold 3 (T8-10→T11)'])
+    axes[0].set_ylabel('Median AE (Billion VND)')
+    axes[0].set_title('Primary Full Unfiltered Scope: Median AE')
+    axes[0].legend(fontsize=8)
+    axes[0].grid(axis='y', linestyle='--', alpha=0.5)
+
+    axes[1].set_xticks(x_pos)
+    axes[1].set_xticklabels(['Fold 1', 'Fold 2', 'Fold 3'])
+    axes[1].set_ylim(0.50, 0.90)
+    axes[1].set_ylabel('R² Score')
+    axes[1].set_title('Secondary Post-Hoc IQR Scope: R²')
+    axes[1].legend(fontsize=8)
+    axes[1].grid(axis='y', linestyle='--', alpha=0.5)
+
+    iqr_f3 = detail.loc[(detail['area'] <= area_cap) & (detail['actual'] <= f3_bounds['price']['upper'])]
+    axes[2].scatter(iqr_f3['actual'], iqr_f3['predicted'], s=10, alpha=0.35, color='#277c74')
+    lim = max(iqr_f3['actual'].max(), iqr_f3['predicted'].max())
+    axes[2].plot([0, lim], [0, lim], color='#bb6259', linestyle='--', linewidth=1.6)
+    axes[2].set(
+        xlabel='Actual Price (Billion VND)',
+        ylabel='Predicted Price (Billion VND)',
+        title=f'Fold 3 IQR Ref (N={len(iqr_f3):,}, R²={holdout_iqr.loc[selected, "r2_price"]:.4f})',
+    )
+    axes[2].grid(True, linestyle='--', alpha=0.4)
+    fig.tight_layout()
+    fig.savefig(REPORT / 'monthly_fold_diagnostics.png', dpi=150)
     plt.close(fig)
 
     (OUT / 'metadata.json').write_text(
@@ -351,11 +409,9 @@ def main():
         '\n'.join(f'{k}=={v}' for k, v in versions.items()) + '\n',
         encoding='utf-8',
     )
-    print('\nSelected Production Model:', selected, flush=True)
-    print(pd.DataFrame(records).to_string(index=False), flush=True)
 
-    # Part B: Monthly Expanding-Window Evaluation (Full Geospatial + Domain Features)
-    run_monthly_expanding_window()
+    print('\n=== FINAL UNIFIED MODEL COMPARISON ===', flush=True)
+    print(metrics_table.to_string(index=False), flush=True)
 
 
 if __name__ == '__main__':
