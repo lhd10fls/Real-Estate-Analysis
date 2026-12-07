@@ -1,43 +1,35 @@
 {
-  "selected": "SmartRealEstateEnsemble",
+  "selected": "CatBoost MAE (engineered features)",
   "criterion": "minimum development expanding-window (Fold 1-2) MAE on full unfiltered group-isolated validation",
   "holdout_fold": "fold_3 (train T8-T10 -> independent test T11 unseen groups)",
   "ensemble_weights_by_fold": {
     "fold_1": {
-      "catboost_rmse": 0.4511,
-      "catboost_mae": 0.0979,
-      "lgbm_l2": 0.2481,
-      "lgbm_l1": 0.0,
-      "xgb_l2": 0.0,
-      "xgb_l1": 0.2029,
-      "extratrees": 0.0
+      "catboost_rmse": 0.031,
+      "catboost_mae": 0.6132,
+      "lgbm_l2": 0.1096,
+      "lgbm_l1": 0.1256,
+      "xgb_l2": 0.0347,
+      "xgb_l1": 0.0,
+      "extratrees": 0.086
     },
     "fold_2": {
-      "catboost_rmse": 0.0,
-      "catboost_mae": 0.6311,
-      "lgbm_l2": 0.2215,
-      "lgbm_l1": 0.1474,
-      "xgb_l2": 0.0,
+      "catboost_rmse": 0.4959,
+      "catboost_mae": 0.0554,
+      "lgbm_l2": 0.0056,
+      "lgbm_l1": 0.0,
+      "xgb_l2": 0.1069,
       "xgb_l1": 0.0,
-      "extratrees": 0.0
+      "extratrees": 0.3361
     },
     "fold_3": {
-      "catboost_rmse": 0.0,
-      "catboost_mae": 0.244,
-      "lgbm_l2": 0.7429,
+      "catboost_rmse": 0.3806,
+      "catboost_mae": 0.0,
+      "lgbm_l2": 0.522,
       "lgbm_l1": 0.0,
-      "xgb_l2": 0.0,
-      "xgb_l1": 0.0131,
+      "xgb_l2": 0.0974,
+      "xgb_l1": 0.0,
       "extratrees": 0.0
     }
   },
-  "selected_artifact_weights": {
-    "catboost_rmse": 0.0,
-    "catboost_mae": 0.244,
-    "lgbm_l2": 0.7429,
-    "lgbm_l1": 0.0,
-    "xgb_l2": 0.0,
-    "xgb_l1": 0.0131,
-    "extratrees": 0.0
-  }
+  "selected_artifact_weights": {}
 }

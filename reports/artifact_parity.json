@@ -1,0 +1,6 @@
+{
+  "model": "CatBoost MAE (engineered features)",
+  "rows_checked": 2220,
+  "all_predictions_match": true,
+  "rtol": 1e-06
+}

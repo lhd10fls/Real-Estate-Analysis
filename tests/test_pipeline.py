@@ -42,8 +42,8 @@ class PipelineTests(unittest.TestCase):
         model_path = ROOT / 'modelling/model.joblib'
         self.assertLess(model_path.stat().st_size, 100 * 1024 * 1024)
         obj = joblib.load(model_path)
-        x = pd.read_csv(ROOT / 'data/processed/monthly_fold/fold_3/validation_full.csv', low_memory=False).head(8)
-        predictions = pd.read_csv(ROOT / 'reports/test_predictions.csv').head(8)
+        x = pd.read_csv(ROOT / 'data/processed/monthly_fold/fold_3/validation_full.csv', low_memory=False)
+        predictions = pd.read_csv(ROOT / 'reports/test_predictions.csv')
         self.assertEqual(x['record_id'].tolist(), predictions['record_id'].tolist())
         in_cols = obj.get('input_columns', FEATURES)
         inputs = np.zeros((len(x), 1)) if obj['baseline'] else x[in_cols]

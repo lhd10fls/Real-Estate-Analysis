@@ -34,7 +34,8 @@ from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
-from ml_pipeline import EXTENDED_OPTIONAL_COLUMNS, FEATURES, SmartRealEstateEnsemble, make_model
+from ml_pipeline import (COMPONENT_LABELS, EXTENDED_OPTIONAL_COLUMNS, FEATURES,
+                         FittedComponentRegressor, SmartRealEstateEnsemble, make_model)
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'data' / 'processed'
@@ -65,6 +66,21 @@ def load_fold_full(fold_num):
     assert set(tr['candidate_group_id'].dropna()).isdisjoint(set(va['candidate_group_id'].dropna()))
     assert pd.to_datetime(tr['posted_date']).max() < pd.to_datetime(va['posted_date']).min()
     return tr, va
+
+
+def summarize_development_scores(scope_df):
+    """Rank complete candidates using T9/T10 only, irrespective of T11 scores."""
+    dev = scope_df[scope_df['fold'].isin([1, 2]) & scope_df['scope'].eq('full_unfiltered')]
+    for name, rows in dev.groupby('model'):
+        if sorted(rows['fold'].tolist()) != [1, 2]:
+            raise ValueError(f'Incomplete or duplicate development folds for {name}')
+    if dev.empty or not np.isfinite(dev['mae_billion']).all():
+        raise ValueError('Development scores must be nonempty and finite')
+    return dev.groupby('model').agg(
+        cv_mae=('mae_billion', 'mean'), cv_mae_std=('mae_billion', 'std'),
+        cv_med_ae=('median_absolute_error_billion', 'mean'),
+        cv_mdape=('mdape_pct', 'mean'), cv_r2_log=('r2_log_price', 'mean'),
+    ).reset_index().sort_values(['cv_mae', 'model'])
 
 
 def fit_and_predict(name, estimator, tr_df, va_df, is_baseline=False, uses_extended=False):
@@ -175,6 +191,14 @@ def main():
                 for comp_name, comp_pred in comps.items():
                     for scope_key, mask, _ in scopes:
                         cm = compute_metrics(y_va[mask], comp_pred[mask])
+                        if comp_name != 'ensemble':
+                            all_scope_rows.append({
+                                'fold': fold_num, 'model': COMPONENT_LABELS[comp_name],
+                                'scope': scope_key,
+                                'scope_description': next(desc for key, _, desc in scopes if key == scope_key),
+                                'train_rows': len(tr_df), 'validation_rows': int(mask.sum()),
+                                'coverage_pct': round(float(mask.mean() * 100.0), 2), **cm,
+                            })
                         component_rows.append({
                             'fold': fold_num,
                             'model': comp_name,
@@ -202,6 +226,10 @@ def main():
             if fold_num == 3:
                 fold3_models[name] = fitted
                 fold3_preds[name] = pred
+                if comps is not None:
+                    for component, label in COMPONENT_LABELS.items():
+                        fold3_models[label] = FittedComponentRegressor(fitted, component)
+                        fold3_preds[label] = comps[component]
 
             m_full = [r for r in all_scope_rows if r['fold'] == fold_num and r['model'] == name and r['scope'] == 'full_unfiltered'][0]
             m_area = [r for r in all_scope_rows if r['fold'] == fold_num and r['model'] == name and r['scope'] == 'area_scoped'][0]
@@ -225,14 +253,7 @@ def main():
     )
 
     # Model selection strictly on development folds (Fold 1 & Fold 2) FULL unfiltered MAE!
-    dev_df = scope_df[(scope_df['fold'].isin([1, 2])) & (scope_df['scope'] == 'full_unfiltered')]
-    dev_summary = dev_df.groupby('model').agg(
-        cv_mae=('mae_billion', 'mean'),
-        cv_mae_std=('mae_billion', 'std'),
-        cv_med_ae=('median_absolute_error_billion', 'mean'),
-        cv_mdape=('mdape_pct', 'mean'),
-        cv_r2_log=('r2_log_price', 'mean'),
-    ).reset_index()
+    dev_summary = summarize_development_scores(scope_df)
 
     holdout_full = scope_df[(scope_df['fold'] == 3) & (scope_df['scope'] == 'full_unfiltered')].set_index('model')
     holdout_area = scope_df[(scope_df['fold'] == 3) & (scope_df['scope'] == 'area_scoped')].set_index('model')
@@ -278,7 +299,8 @@ def main():
     )
 
     # Save ONE single compressed production artifact (<25 MB, exact Fold-3 evaluated model!)
-    pkgs = ['pandas', 'numpy', 'scikit-learn', 'catboost', 'lightgbm', 'xgboost', 'joblib', 'streamlit', 'plotly', 'matplotlib']
+    pkgs = ['pandas', 'numpy', 'scikit-learn', 'catboost', 'lightgbm', 'xgboost',
+            'joblib', 'streamlit', 'plotly', 'matplotlib', 'nbformat', 'nbclient', 'ipykernel']
     versions = {k: importlib.metadata.version(k) for k in pkgs}
     in_cols_used = [c for c in ALL_MODEL_INPUT_COLS if c in tr3.columns]
     artifact = {
@@ -290,9 +312,11 @@ def main():
         'target': 'asking_price_billion_vnd',
         'returns_original_price': True,
         'baseline': selected == 'Baseline median',
-        'params': {'ensemble_weights': selected_weights},
+        'params': {'component': getattr(selected_model, 'component', None),
+                   'ensemble_weights': selected_weights},
         'versions': versions,
-        'dataset_hashes': {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(DATA.glob('*.csv'))},
+        'dataset_hashes': {p.relative_to(ROOT).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+                           for p in sorted(DATA.rglob('*.csv'))},
     }
     joblib.dump(artifact, OUT / 'model.joblib', compress=3)
     size_mb = (OUT / 'model.joblib').stat().st_size / (1024 * 1024)
@@ -300,8 +324,12 @@ def main():
 
     # Verify exact reload parity on Month 11 independent holdout
     loaded = joblib.load(OUT / 'model.joblib')
-    probe = va3[in_cols_used].iloc[:8]
-    np.testing.assert_allclose(loaded['model'].predict(probe), fold3_preds[selected].iloc[:8].to_numpy())
+    probe = va3[in_cols_used]
+    np.testing.assert_allclose(loaded['model'].predict(probe), fold3_preds[selected].to_numpy(), rtol=1e-6)
+    (REPORT / 'artifact_parity.json').write_text(json.dumps({
+        'model': selected, 'rows_checked': len(probe), 'all_predictions_match': True,
+        'rtol': 1e-6,
+    }, indent=2), encoding='utf-8')
 
     metrics_table.to_csv(REPORT / 'metrics.csv', index=False)
     fold3_preds.to_csv(REPORT / 'test_predictions.csv', index=False)

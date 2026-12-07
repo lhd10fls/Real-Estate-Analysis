@@ -9,6 +9,7 @@ STEPS = [
     ['data_preprocessed/rebuild_monthly_fold.py'],
     ['-m', 'unittest', 'discover', '-s', 'data_preprocessed', '-p', 'test_*.py', '-v'],
     ['train.py'],
+    ['build_audited_eda.py'],
     ['-m', 'unittest', 'discover', '-s', 'tests', '-v'],
 ]
 

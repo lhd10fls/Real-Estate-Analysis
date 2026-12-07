@@ -1,31 +1,31 @@
 record_id,source,area,front_width,n_bedrooms,n_bathrooms,n_floors,city_province,district,property_type,legal,interior,actual,predicted,price_band,absolute_error
-batdongsan:007901,batdongsan,1317.3,33.0,1.0,1.0,1.0,Hồ Chí Minh,1,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Không nội thất,1250.0,487.27642505043514,>30B,762.7235749495649
-muaban:000019,muaban,500.0,25.0,,,,Hồ Chí Minh,1,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,2.111,311.3664559563541,<3B,309.2554559563541
-batdongsan:004724,batdongsan,450.0,16.0,5.0,6.0,6.0,Hà Nội,Hoàn Kiếm,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,510.0,266.10090018050704,>30B,243.89909981949296
-batdongsan:005737,batdongsan,1000.0,30.0,10.0,,6.0,Hồ Chí Minh,2,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,430.0,201.6893912674095,>30B,228.3106087325905
-batdongsan:001122,batdongsan,293.0,10.0,,,9.0,Hà Nội,Hoàn Kiếm,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,520.0,341.8823449053769,>30B,178.1176550946231
-batdongsan:001663,batdongsan,4768.0,149.0,6.0,8.0,3.0,Lâm Đồng,Đà Lạt,Biệt thự/liền kề,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,650.0,481.31824728497656,>30B,168.68175271502344
-muaban:001044,muaban,227.0,7.0,28.0,28.0,8.0,Hà Nội,Tây Hồ,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,305.0,136.6030982979363,>30B,168.3969017020637
-batdongsan:004439,batdongsan,305.0,,,,,Hồ Chí Minh,1,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,350.0,185.3142455758665,>30B,164.6857544241335
-batdongsan:003034,batdongsan,956.0,18.7,,,,Hà Nội,Tây Hồ,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,330.0,492.1821602040208,>30B,162.18216020402082
-batdongsan:005657,batdongsan,790.0,24.0,7.0,8.0,3.0,Lâm Đồng,Đà Lạt,Biệt thự/liền kề,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,230.0,76.83001316485627,>30B,153.16998683514373
-muaban:000585,muaban,948.0,4.5,,,10.0,Hồ Chí Minh,1,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,85.0,236.41721038132727,>30B,151.41721038132727
-batdongsan:004523,batdongsan,172.0,7.2,,,4.0,Hồ Chí Minh,Thủ Đức,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,179.0,33.954611640803186,>30B,145.0453883591968
-batdongsan:000117,batdongsan,2251.75,,14.0,16.0,3.0,Lâm Đồng,Đà Lạt,Biệt thự/liền kề,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,300.0,160.1149564025369,>30B,139.8850435974631
-batdongsan:006751,batdongsan,285.0,,8.0,4.0,4.0,Hà Nội,Nam Từ Liêm,Biệt thự/liền kề,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,226.8,89.92971546370777,>30B,136.87028453629225
-batdongsan:008046,batdongsan,2000.0,,,,2.0,Hồ Chí Minh,10,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,350.0,476.11746702420027,>30B,126.11746702420027
-batdongsan:001121,batdongsan,225.0,10.4,,,9.0,Hà Nội,Hai Bà Trưng,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,285.0,171.6849995817191,>30B,113.3150004182809
-batdongsan:008353,batdongsan,1975.7,,,,,Khánh Hòa,Ninh Hòa,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,150.0,42.22764399005649,>30B,107.77235600994351
-muaban:000097,muaban,5564.0,,,,,Hồ Chí Minh,Thủ Đức - Quận Thủ Đức,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,210.0,317.7025459720792,>30B,107.70254597207918
-batdongsan:002561,batdongsan,300.0,15.0,,,3.0,Hồ Chí Minh,2,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,170.0,63.12032749825927,>30B,106.87967250174073
-batdongsan:005535,batdongsan,250.0,9.0,,,10.0,Hồ Chí Minh,5,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,59.0,158.2954957429634,>30B,99.2954957429634
-muaban:000111,muaban,4.9,,4.0,4.0,,Hồ Chí Minh,Thủ Đức - Quận 9,Biệt thự,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,95.0,0.7416488268477158,>30B,94.25835117315228
-batdongsan:005688,batdongsan,2121.0,30.0,,,1.0,Hồ Chí Minh,Tân Phú,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,350.0,257.80854255767224,>30B,92.19145744232776
-batdongsan:006867,batdongsan,700.0,,,,14.0,Hồ Chí Minh,1,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,310.0,394.9914030405139,>30B,84.99140304051389
-muaban:000488,muaban,211.0,10.0,17.0,14.0,,Hồ Chí Minh,5,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,182.0,104.43663321511684,>30B,77.56336678488316
-batdongsan:006138,batdongsan,219.0,19.8,8.0,8.0,3.0,Hà Nội,Hoàn Kiếm,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,215.0,138.80998763541382,>30B,76.19001236458618
-batdongsan:000754,batdongsan,205.0,8.4,,,,Hà Nội,Tây Hồ,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,40.0,115.70793356936376,>30B,75.70793356936376
-batdongsan:002231,batdongsan,200.0,8.0,,,8.0,Hà Nội,Hoàng Mai,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,160.0,84.46662899390573,>30B,75.53337100609427
-batdongsan:003667,batdongsan,265.0,15.0,6.0,6.0,4.0,Hà Nội,Cầu Giấy,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,210.0,134.4906644309142,>30B,75.5093355690858
-batdongsan:003805,batdongsan,10000.0,30.0,4.0,3.0,1.0,Hồ Chí Minh,Nhà Bè,Biệt thự/liền kề,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,280.0,354.4814686518458,>30B,74.48146865184577
-batdongsan:001901,batdongsan,300.0,40.0,,,,Hà Nội,Long Biên,Biệt thự/liền kề,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,190.0,116.65820578489567,>30B,73.34179421510433
+batdongsan:007901,batdongsan,1317.3,33.0,1.0,1.0,1.0,Hồ Chí Minh,1,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Không nội thất,1250.0,310.5013433607983,>30B,939.4986566392017
+batdongsan:005737,batdongsan,1000.0,30.0,10.0,,6.0,Hồ Chí Minh,2,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,430.0,190.66574986421313,>30B,239.33425013578687
+batdongsan:001122,batdongsan,293.0,10.0,,,9.0,Hà Nội,Hoàn Kiếm,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,520.0,284.17192375675035,>30B,235.82807624324965
+batdongsan:004724,batdongsan,450.0,16.0,5.0,6.0,6.0,Hà Nội,Hoàn Kiếm,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,510.0,289.42410945074,>30B,220.57589054926
+batdongsan:004439,batdongsan,305.0,,,,,Hồ Chí Minh,1,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,350.0,138.34409901820118,>30B,211.65590098179882
+batdongsan:000117,batdongsan,2251.75,,14.0,16.0,3.0,Lâm Đồng,Đà Lạt,Biệt thự/liền kề,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,300.0,95.7586773877902,>30B,204.24132261220979
+muaban:001044,muaban,227.0,7.0,28.0,28.0,8.0,Hà Nội,Tây Hồ,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,305.0,108.00575155065185,>30B,196.99424844934816
+batdongsan:001663,batdongsan,4768.0,149.0,6.0,8.0,3.0,Lâm Đồng,Đà Lạt,Biệt thự/liền kề,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,650.0,460.61650716959815,>30B,189.38349283040185
+batdongsan:005657,batdongsan,790.0,24.0,7.0,8.0,3.0,Lâm Đồng,Đà Lạt,Biệt thự/liền kề,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,230.0,51.74294494256374,>30B,178.25705505743628
+muaban:000097,muaban,5564.0,,,,,Hồ Chí Minh,Thủ Đức - Quận Thủ Đức,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,210.0,376.61584026755395,>30B,166.61584026755395
+muaban:000019,muaban,500.0,25.0,,,,Hồ Chí Minh,1,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,2.111,164.82486414936346,<3B,162.71386414936347
+batdongsan:005069,batdongsan,498.0,12.0,,,10.0,Hà Nội,Đống Đa,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,500.0,348.47117428367403,>30B,151.52882571632597
+batdongsan:004523,batdongsan,172.0,7.2,,,4.0,Hồ Chí Minh,Thủ Đức,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,179.0,34.64623591461626,>30B,144.35376408538374
+batdongsan:003805,batdongsan,10000.0,30.0,4.0,3.0,1.0,Hồ Chí Minh,Nhà Bè,Biệt thự/liền kề,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,280.0,421.83721583982594,>30B,141.83721583982594
+batdongsan:006751,batdongsan,285.0,,8.0,4.0,4.0,Hà Nội,Nam Từ Liêm,Biệt thự/liền kề,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,226.8,88.2222607423971,>30B,138.5777392576029
+batdongsan:001186,batdongsan,960.0,19.0,,,4.0,Hà Nội,Tây Hồ,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,345.0,231.36686321933652,>30B,113.63313678066348
+muaban:001146,muaban,780.0,,1.0,1.0,,Hà Nội,Cầu Giấy,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,245.0,131.52715550048316,>30B,113.47284449951684
+batdongsan:004300,batdongsan,338.0,8.2,,,7.0,Hồ Chí Minh,3,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,250.0,137.07568864697038,>30B,112.92431135302962
+batdongsan:008353,batdongsan,1975.7,,,,,Khánh Hòa,Ninh Hòa,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,150.0,39.399573753955806,>30B,110.6004262460442
+batdongsan:002561,batdongsan,300.0,15.0,,,3.0,Hồ Chí Minh,2,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,170.0,59.51136175665313,>30B,110.48863824334687
+batdongsan:001121,batdongsan,225.0,10.4,,,9.0,Hà Nội,Hai Bà Trưng,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,285.0,186.71784222801918,>30B,98.28215777198082
+muaban:000111,muaban,4.9,,4.0,4.0,,Hồ Chí Minh,Thủ Đức - Quận 9,Biệt thự,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,95.0,0.6390655452786906,>30B,94.3609344547213
+batdongsan:005389,batdongsan,550.0,,,,,Đà Nẵng,Hải Châu,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,170.0,76.80605401394048,>30B,93.19394598605952
+batdongsan:005535,batdongsan,250.0,9.0,,,10.0,Hồ Chí Minh,5,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,59.0,151.21440349791473,>30B,92.21440349791473
+batdongsan:007877,batdongsan,366.0,,,,,Hồ Chí Minh,1,Biệt thự/liền kề,Chưa rõ,Chưa rõ,185.0,93.70097256325606,>30B,91.29902743674394
+batdongsan:000841,batdongsan,285.0,10.0,70.0,70.0,15.0,Hà Nội,Cầu Giấy,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,320.0,230.0498307980181,>30B,89.95016920198191
+muaban:000488,muaban,211.0,10.0,17.0,14.0,,Hồ Chí Minh,5,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,182.0,95.4581276685694,>30B,86.5418723314306
+muaban:000452,muaban,484.0,,4.0,3.0,,Hồ Chí Minh,1,Nhà hẻm/ngõ,Giấy chứng nhận; chưa rõ riêng/chung,Chưa rõ,11.9,94.71542260564469,10-30B,82.81542260564468
+batdongsan:002231,batdongsan,200.0,8.0,,,8.0,Hà Nội,Hoàng Mai,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,160.0,78.3303500832038,>30B,81.6696499167962
+batdongsan:003754,batdongsan,450.0,14.4,9.0,18.0,9.0,Hà Nội,Hai Bà Trưng,Nhà mặt phố,Giấy chứng nhận; chưa rõ riêng/chung,Đầy đủ,295.0,375.6302797733922,>30B,80.6302797733922

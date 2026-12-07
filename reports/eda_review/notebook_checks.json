@@ -1,0 +1,13 @@
+{
+  "canonical_rows": 10173,
+  "canonical_columns": 69,
+  "priced_rows": 9724,
+  "model_eligible_rows": 9694,
+  "train_rows": 7306,
+  "test_rows": 2220,
+  "dataset_sha256": "e1c926650cb9c027ee33f58a2b23a10013ab9ac932006b06fc04e305d6991760",
+  "canonical_unchanged": true,
+  "no_silent_geographic_deletion": true,
+  "no_property_reclassification": true,
+  "train_test_groups_disjoint": true
+}

@@ -323,6 +323,7 @@ class RealEstateFeatureEngineer(BaseEstimator, TransformerMixin):
         ward_counts = valid.groupby('ward_full').size()
         good_wards = ward_counts[ward_counts >= 3].index
         return {
+            'cbd_coords': dict(CITY_CBD_COORDS),
             'ward_lat': valid[valid['ward_full'].isin(good_wards)].groupby('ward_full')['latitude'].median().to_dict(),
             'ward_lon': valid[valid['ward_full'].isin(good_wards)].groupby('ward_full')['longitude'].median().to_dict(),
             'dist_lat': valid.groupby('district_full')['latitude'].median().to_dict(),
@@ -335,6 +336,9 @@ class RealEstateFeatureEngineer(BaseEstimator, TransformerMixin):
 
     @staticmethod
     def _apply_centroids(df_slice, centroids):
+        # Persist the feature configuration with the fitted state, not globals
+        # that can change after a model is serialized.
+        cbd_coords = centroids.get('cbd_coords', CITY_CBD_COORDS)
         lat = (
             df_slice['latitude']
             .fillna(df_slice['ward_full'].map(centroids['ward_lat']))
@@ -353,10 +357,10 @@ class RealEstateFeatureEngineer(BaseEstimator, TransformerMixin):
         cos60, sin60 = np.cos(np.pi / 3.0), np.sin(np.pi / 3.0)
 
         cbd_lat = df_slice['city_province'].map(
-            lambda c: CITY_CBD_COORDS[c][0] if c in CITY_CBD_COORDS else np.nan
+            lambda c: cbd_coords[c][0] if c in cbd_coords else np.nan
         ).fillna(df_slice['city_province'].map(centroids['city_lat'])).fillna(centroids['glob_lat'])
         cbd_lon = df_slice['city_province'].map(
-            lambda c: CITY_CBD_COORDS[c][1] if c in CITY_CBD_COORDS else np.nan
+            lambda c: cbd_coords[c][1] if c in cbd_coords else np.nan
         ).fillna(df_slice['city_province'].map(centroids['city_lon'])).fillna(centroids['glob_lon'])
 
         dist_cbd = np.clip(
@@ -571,6 +575,32 @@ class RealEstateFeatureEngineer(BaseEstimator, TransformerMixin):
         return out_df[self.output_columns_].astype(float)
 
 
+COMPONENT_LABELS = {
+    'catboost_rmse': 'CatBoost RMSE (engineered features)',
+    'catboost_mae': 'CatBoost MAE (engineered features)',
+    'lgbm_l2': 'LightGBM L2 (engineered features)',
+    'lgbm_l1': 'LightGBM L1 (engineered features)',
+    'xgb_l2': 'XGBoost L2 (engineered features)',
+    'xgb_l1': 'XGBoost L1 (engineered features)',
+    'extratrees': 'ExtraTrees (engineered features)',
+}
+
+
+class FittedComponentRegressor(BaseEstimator, RegressorMixin):
+    """Serve a fitted component with exactly the ensemble's fitted feature state.
+
+    Model selection happens on development folds; this wrapper does not refit or
+    select using test labels. Keep the other components for comparison.
+    """
+
+    def __init__(self, ensemble, component):
+        self.ensemble = ensemble
+        self.component = component
+
+    def predict(self, X):
+        return self.ensemble.predict_component(X, self.component)
+
+
 class SmartRealEstateEnsemble(BaseEstimator, RegressorMixin):
     """Diverse multi-family ensemble on log(price/area) with GroupKFold OOF weight optimization."""
 
@@ -751,6 +781,18 @@ class SmartRealEstateEnsemble(BaseEstimator, RegressorMixin):
                 blended_z += w * pz
         preds_z['ensemble'] = np.exp(np.clip(blended_z, self.z_min_, self.z_max_)) * area
         return preds_z
+
+    def predict_component(self, X, component):
+        """Predict one frozen component without executing unrelated estimators."""
+        candidates = {name: estimator for name, estimator, _ in self.fitted_models_}
+        if component not in candidates:
+            raise ValueError(f'Unknown fitted component: {component}')
+        matrix = self.fe_.transform(X).to_numpy(dtype=float)
+        if self._needs_imputation(component):
+            matrix = self.imputer_.transform(matrix)
+        unit_log = candidates[component].predict(matrix)
+        area = pd.to_numeric(X['area'], errors='raise').to_numpy(dtype=float)
+        return np.exp(np.clip(unit_log, self.z_min_, self.z_max_)) * area
 
     def predict(self, X):
         return self.predict_components(X)['ensemble']
