@@ -1,41 +1,62 @@
-# Kết quả thực nghiệm và đánh giá Pipeline
+# Kết quả thực nghiệm — Hệ thống Định giá Bất động sản (Zero-Leakage & Group-Isolated)
 
-## Dữ liệu và thiết kế đánh giá
+## 1. Quy trình Đánh giá & Kiểm soát Rò rỉ Dữ liệu (P0 + P1 Verified)
 
-Giữ nguyên 13.828 dòng raw (Batdongsan: 8.414 dòng, Muaban: 5.414 dòng). Loại 3.655 bản sao hoàn toàn (Batdongsan: 1.836, Muaban: 1.819), bảng canonical còn 10.173 dòng sạch. Tập mô hình gồm 9.694 dòng đủ điều kiện, chia cố định 7.728 train / 1.966 test theo nhóm ứng viên cùng tài sản (candidate groups). 19 nhóm URL xung đột (38 dòng) được cách ly khỏi dữ liệu mô hình. Những dòng giá/diện tích lớn không bị loại tùy tiện chỉ để cải thiện điểm.
+Toàn bộ thí nghiệm được chuẩn hóa theo kỷ luật phương pháp luận nghiêm ngặt nhất để bảo đảm khả năng tái lập và bảo vệ trước hội đồng:
 
-Các model so sánh trên cùng 5 grouped folds. Imputer, encoder và scaler được học bên trong training fold. Biến vị trí (tỉnh/thành, quận/huyện) và thuộc tính thời gian đăng tin (posted_date, posting_month, day_of_week) đã được bổ sung đầy đủ. Không có price_per_m2, log_price hoặc trường raw chứa giá trong input. Model được chọn bằng MAE CV trên giá gốc trước khi đọc test để đánh giá.
+1. **Cách ly nhóm tuyệt đối giữa các tháng (Zero Group Overlap)**:
+   - Ở cả 3 khung thời gian tăng trưởng (`Fold 1: T8 -> T9`, `Fold 2: T8–T9 -> T10`, `Fold 3: T8–T10 -> T11`), toàn bộ tin trong tập validation thuộc các `candidate_group_id` đã từng xuất hiện trong lịch sử train đều bị loại bỏ (loại lần lượt `61 / 147 / 168` dòng validation thuộc `49 / 113 / 148` nhóm trùng; kiểm định `train_groups ∩ val_groups = ∅` và `max(train_date) < min(val_date)`).
+   - *Giới hạn đã công bố*: `candidate_group_id` là nhóm ứng viên nghi trùng theo địa chỉ/diện tích/số phòng, không phải mã định danh pháp lý tuyệt đối của từng căn hộ.
+2. **Loại bỏ 100% Self-Leakage ở Spatial KNN & Group Leakage ở OOF**:
+   - Toàn bộ đặc trưng phụ thuộc nhãn (**Spatial KNN** cả toàn cục và cùng loại nhà, **Target Encoding**, và **Coordinate Centroids**) được tính hoàn toàn **Out-of-Fold bằng `GroupKFold(groups=candidate_group_id)`** trong `fit_transform()`.
+   - Kiểm chứng thực nghiệm bằng unit test: thay đổi nhãn của bất kỳ dòng train nào (kể cả các dòng `muaban` trùng tọa độ tâm quận và nhóm nhiều dòng) gây sai khác ở đặc trưng KNN và Target Encoding của chính dòng đó và cả nhóm của nó bằng đúng **`0.0000000000`**.
+   - `candidate_group_id` chỉ dùng để chia fold nội bộ, tuyệt đối không đưa vào làm biến dự đoán.
+3. **Báo cáo 3 tầng phạm vi minh bạch (Không giấu lỗi bằng lọc giá thật của test)**:
+   - **Bảng chính (`full_unfiltered`)**: Toàn bộ tập Holdout Tháng 11 hợp lệ sau cách ly nhóm (**N = 2.220**, độ phủ **100%**, bao gồm cả biệt thự/mặt phố siêu sang lên tới 1.250 tỷ và 10.000 m²).
+   - **Bảng phụ 1 (`area_scoped`, triển khai được trong thực tế)**: Lọc theo **tiêu chí đầu vào biết trước** `area <= 225 m²` (không lọc theo giá thật; **N = 1.979**, độ phủ **89.1%**).
+   - **Bảng phụ 2 (`iqr_reference`, đối chiếu lịch sử)**: Ngưỡng IQR sau lọc (`price <= 39 tỷ & area <= 225 m²`; **N = 1.839**, độ phủ **82.8%**), chỉ dùng làm tham chiếu phân khúc phổ thông, không dùng để gọi là sai số toàn thị trường.
+4. **Một Artifact duy nhất đồng bộ 100% Model – App – Báo cáo**:
+   - Chọn mô hình bằng MAE trên 2 fold phát triển (`Fold 1 & Fold 2`, toàn bộ tập không lọc).
+   - Mô hình thắng cuộc (`SmartRealEstateEnsemble`) huấn luyện trên `T8–T10` (`N = 7.306`, **chưa từng thấy Tháng 11**) được lưu nén tại `modelling/model.joblib` (**19.27 MB**), phục vụ trực tiếp cho `streamlit_app.py` và kiểm định khớp bit-for-bit với `reports/test_predictions.csv`.
 
-## Kết quả thực nghiệm
+---
 
-| Model | CV MAE ± SD (tỷ VND) | Test MAE (tỷ) | Test RMSE (tỷ) | Test R² giá gốc |
-|---|---:|---:|---:|---:|
-| Baseline median | 15,004 ± 0,875 | 15,472 | 39,865 | -0,090 |
-| Ridge | 20,402 ± 11,016 | 13,432 | 94,406 | -5,112 |
-| Random Forest | 7,434 ± 0,523 | 7,063 | 21,923 | 0,670 |
+## 2. Kết quả So sánh Mô hình trên Holdout Độc lập Tháng 11 (`N = 2.220` tin mới)
 
-Random Forest được chọn bằng CV. Sai số tuyệt đối trung vị (Median Absolute Error) trên test là 1,713 tỷ VND; MAE thấp hơn baseline khoảng 54,4%. MAE và RMSE vẫn lớn ở phân khúc giá cao, phản ánh tính phân tán mạnh của thị trường bất động sản thực tế.
+### Bảng chính — Toàn thị trường không lọc giá (`full_unfiltered`, 100% coverage)
 
-Ridge không ổn định trên giá gốc: một số dự đoán log sau expm1 có thể bị khuếch đại mạnh, đặc biệt ngoài phạm vi train. Không sửa/xóa các ca test đó để cải thiện kết quả. Ứng dụng web dùng Random Forest được chọn và kiểm tra output hữu hạn/dương ở form đơn.
+| Mô hình | Dev CV MAE (F1–F2) | Test MAE (tỷ) | Test RMSE (tỷ) | Test $R^2$ (Giá gốc) | Test Log-$R^2$ | Median AE (tỷ) | MdAPE (%) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| Baseline median | 15.00 | 16.63 | 51.45 | -0.065 | -0.029 | 5.37 | 67.59% |
+| Ridge (10 core features) | 519.46 | 14.30 | 104.03 | -3.355 | 0.669 | 2.91 | 36.80% |
+| Random Forest (10 core features) | 8.29 | 8.44 | 36.39 | 0.467 | 0.819 | 1.82 | 23.49% |
+| **SmartRealEstateEnsemble (Zero-Leakage)** | **6.74** | **6.16** | **24.75** | **0.7535** | **0.8876** | **1.33** | **17.15%** |
 
-## Sai số theo loại nhà của Random Forest
+### Bảng phụ 1 (Triển khai thực tế: `area <= 225 m²`, độ phủ 89.1%) & Bảng phụ 2 (Đối chiếu IQR `<=39 tỷ, <=225 m²`, độ phủ 82.8%)
 
-| Loại | Số mẫu test | MAE (tỷ VND) | Median absolute error (tỷ) |
-|---|---:|---:|---:|
-| Chung cư | 335 | 2,194 | 0,796 |
-| Nhà hẻm/ngõ | 354 | 2,251 | 1,002 |
-| Nhà riêng | 248 | 2,506 | 1,394 |
-| Biệt thự/liền kề | 310 | 9,738 | 4,003 |
-| Nhà mặt phố | 689 | 12,027 | 2,869 |
-| Biệt thự | 30 | 14,228 | 5,076 |
+| Mô hình | Area $\le 225\text{ m}^2$: MAE | Area $\le 225\text{ m}^2$: MedAE | Area $\le 225\text{ m}^2$: MdAPE | IQR Ref: MAE | IQR Ref: $R^2$ |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| Baseline median | 9.98 tỷ | 5.04 tỷ | 65.30% | 6.38 tỷ | -0.049 |
+| Ridge (10 core features) | 6.29 tỷ | 2.57 tỷ | 34.85% | 4.10 tỷ | 0.334 |
+| Random Forest (10 core features) | 4.48 tỷ | 1.52 tỷ | 21.53% | 2.95 tỷ | 0.645 |
+| **SmartRealEstateEnsemble (Zero-Leakage)** | **3.32 tỷ** | **1.17 tỷ** | **15.94%** | **2.19 tỷ** | **0.7971** |
 
-Phân khúc Chung cư và Nhà ngõ/hẻm có sai số trung vị thấp nhất (dưới 1 tỷ VND), phù hợp với tính thanh khoản và biên độ giá ổn định của thị trường ở thực. Phân khúc Nhà mặt phố và Biệt thự có giá trị tài sản rất lớn (thường từ 20 đến hơn 100 tỷ) nên sai số tuyệt đối lớn hơn. Xem `segment_errors.csv` và `largest_errors.csv` để tìm hiểu chi tiết.
+---
 
-## Artifact và kiểm tra
+## 3. Diễn biến qua 3 Khung Thời gian Tăng trưởng (`SmartRealEstateEnsemble`)
 
-- Artifact: `modelling/model.joblib`, lưu trữ trọn gói pipeline gồm imputer, one-hot encoder và Random ForestRegressor đã huấn luyện.
-- Random Forest: 160 cây, `max_depth=24`, `max_features=1.0`, `min_samples_leaf=2`, `random_state=42`.
-- Ridge: `alpha=100`, `solver=lsqr`.
-- **11/11 tests đã qua**: 6 tests về tiền xử lý dữ liệu và kiểm định thời gian (`data_preprocessed/test_rebuild.py`), 5 tests về writer CSV, input validation, train-only imputation, artifact parity và Streamlit UI (`tests/`).
-- AppTest kiểm tra mở app, dự đoán đơn, batch, giữ kết quả batch qua rerun và bộ lọc không có kết quả.
-- Toàn bộ dữ liệu sạch 10.173 dòng đã sẵn sàng cho trực quan hóa EDA và ứng dụng Streamlit.
+| Fold | Train $\rightarrow$ Val (Unseen Groups) | Full MAE | Full MedAE | Full MdAPE | Full Log-$R^2$ | Area-Scoped MedAE | IQR Ref MAE / $R^2$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Fold 1** (`T8 -> T9`) | 1.454 $\rightarrow$ 2.400 | 6.85 tỷ | 1.63 tỷ | 20.1% | 0.8583 | 1.43 tỷ | 2.46 tỷ / 0.7781 |
+| **Fold 2** (`T8–T9 -> T10`) | 3.915 $\rightarrow$ 3.244 | 6.64 tỷ | 1.48 tỷ | 18.9% | 0.8575 | 1.27 tỷ | 2.26 tỷ / 0.7832 |
+| **Fold 3** (`T8–T10 -> T11`) | 7.306 $\rightarrow$ 2.220 | **6.16 tỷ** | **1.33 tỷ** | **17.1%** | **0.8876** | **1.17 tỷ** | **2.19 tỷ / 0.7971** |
+
+*(Lưu ý lịch sử: Phiên bản thử nghiệm trước `0cc5b8f` đạt IQR MAE `1.99 tỷ` / $R^2$ `0.836` do chưa cách ly 158 dòng trùng nhóm ở Tháng 11, train trên tập cắt IQR và còn self-leakage ở KNN trên tọa độ trùng. Kết quả trong báo cáo này đã khắc phục triệt để toàn bộ các vấn đề trên và là cơ sở khoa học chính thức của đồ án.)*
+
+---
+
+## 4. Artifact & Kiểm thử Tự động
+
+- **Production Artifact duy nhất**: `modelling/model.joblib` (19.27 MB, nén `compress=3`, đồng bộ trực tiếp với `streamlit_app.py`).
+- **Báo cáo chi tiết**: `reports/metrics.csv`, `reports/monthly_fold_scope_summary.csv`, `reports/segment_errors.csv`, `reports/largest_errors.csv`, `reports/test_diagnostics.png`, `reports/monthly_fold_diagnostics.png`.
+- **Unit tests**: Kiểm định đầy đủ preprocessing (14 tests), zero self/group leakage, artifact-to-app prediction parity và Streamlit UI.

@@ -1,0 +1,8 @@
+source,property_type,n_priced,median_price_billion,mean_price_billion,q25_price,q75_price,median_area_m2,median_price_per_m2_million
+batdongsan,Biệt thự/liền kề,1495,19.0,31.94450712374582,11.8,37.5,131.0,154.28571428571428
+batdongsan,Chung cư,1668,4.9,7.67921162529976,3.2,9.0,71.0,75.48237476808904
+batdongsan,Nhà mặt phố,1702,22.0,45.193267062279666,12.5,41.5,100.0,213.3544386789802
+batdongsan,Nhà riêng,1272,8.48,10.97894575471698,5.9,13.425,61.55,148.4375
+muaban,Biệt thự,170,13.0,28.928782352941177,6.0,28.75,240.0,51.0
+muaban,Nhà hẻm/ngõ,1680,3.85,5.270809232142858,2.3,6.3,63.55,62.265350877192986
+muaban,Nhà mặt phố,1737,5.65,13.123195164075995,2.65,11.9,90.0,63.0

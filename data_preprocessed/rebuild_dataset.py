@@ -88,6 +88,14 @@ def district(value):
     s = clean(value)
     if s is None:
         return None
+    # Align Muaban compound Thu Duc labels with Batdongsan district labels.
+    thu_duc_aliases = {
+        'thu duc - quan 2': '2',
+        'thu duc - quan 9': '9',
+        'thu duc - quan thu duc': 'Thủ Đức',
+    }
+    if key(s) in thu_duc_aliases:
+        return thu_duc_aliases[key(s)]
     # Keep administrative names as recorded historically; only align prefixes.
     return re.sub(r'^(?:quận|huyện|thành phố|thị xã|tp\.?|tx\.?)\s+', '', s, flags=re.I).strip()
 
@@ -271,6 +279,10 @@ def main():
     d['candidate_group_id'] = keys
     d['candidate_group_size'] = d.groupby('candidate_group_id').record_id.transform('size')
     eligible = d[d.eligible_for_model].copy()
+    eligible['posted_date'] = pd.to_datetime(eligible['posted_date'], errors='coerce')
+    if eligible.posted_date.isna().any():
+        raise ValueError('Eligible listings have missing or invalid posted_date')
+    # Deterministic group-isolated 80/20 split so no candidate property group leaks across splits.
     eligible['split'] = eligible.candidate_group_id.map(
         lambda s: 'test' if int(digest('split42:' + s)[:8], 16) / 2**32 < .2 else 'train')
     # EDA-only target-derived columns are never exported as model inputs.
@@ -298,7 +310,7 @@ def main():
                             'missing_or_unknown':int(unknown.sum()),
                             'missing_or_unknown_pct':round(float(unknown.mean()*100),2)})
     write(pd.DataFrame(quality), 'missingness_by_source.csv')
-    write(eligible[['record_id','source','candidate_group_id','split']], 'split_manifest.csv')
+    write(eligible[['record_id','source','candidate_group_id','posted_date','split']], 'split_manifest.csv')
     for split in ['train','test']:
         subset = eligible[eligible.split.eq(split)]
         write(subset[['record_id'] + FEATURES], f'X_{split}.csv')

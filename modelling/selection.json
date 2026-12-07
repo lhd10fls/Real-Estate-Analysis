@@ -1,13 +1,43 @@
 {
-  "selected": "Random Forest",
-  "criterion": "minimum mean grouped CV MAE, original price scale",
-  "params": {
-    "Ridge": {
-      "regressor__model__alpha": 100.0
+  "selected": "SmartRealEstateEnsemble",
+  "criterion": "minimum development expanding-window (Fold 1-2) MAE on full unfiltered group-isolated validation",
+  "holdout_fold": "fold_3 (train T8-T10 -> independent test T11 unseen groups)",
+  "ensemble_weights_by_fold": {
+    "fold_1": {
+      "catboost_rmse": 0.4511,
+      "catboost_mae": 0.0979,
+      "lgbm_l2": 0.2481,
+      "lgbm_l1": 0.0,
+      "xgb_l2": 0.0,
+      "xgb_l1": 0.2029,
+      "extratrees": 0.0
     },
-    "Random Forest": {
-      "regressor__model__max_features": 1.0,
-      "regressor__model__min_samples_leaf": 2
+    "fold_2": {
+      "catboost_rmse": 0.0,
+      "catboost_mae": 0.6311,
+      "lgbm_l2": 0.2215,
+      "lgbm_l1": 0.1474,
+      "xgb_l2": 0.0,
+      "xgb_l1": 0.0,
+      "extratrees": 0.0
+    },
+    "fold_3": {
+      "catboost_rmse": 0.0,
+      "catboost_mae": 0.244,
+      "lgbm_l2": 0.7429,
+      "lgbm_l1": 0.0,
+      "xgb_l2": 0.0,
+      "xgb_l1": 0.0131,
+      "extratrees": 0.0
     }
+  },
+  "selected_artifact_weights": {
+    "catboost_rmse": 0.0,
+    "catboost_mae": 0.244,
+    "lgbm_l2": 0.7429,
+    "lgbm_l1": 0.0,
+    "xgb_l2": 0.0,
+    "xgb_l1": 0.0131,
+    "extratrees": 0.0
   }
 }

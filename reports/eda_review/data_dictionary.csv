@@ -1,0 +1,9 @@
+column,meaning,unit
+price,Tổng giá rao,tỷ đồng
+area,Diện tích theo tin,m²
+front_width,Mặt tiền,m
+front_road_width,Đường vào,m
+n_bedrooms,Phòng ngủ,phòng
+n_bathrooms,Phòng tắm/WC,phòng
+n_floors,Số tầng theo tin,tầng
+posted_date,Ngày đang ghi trong dataset,YYYY-MM-DD
