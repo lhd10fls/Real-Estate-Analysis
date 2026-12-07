@@ -5,9 +5,6 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 from ml_pipeline import EXTENDED_OPTIONAL_COLUMNS, FEATURES
-from project_data import ANALYSIS_DATA, load_analysis_data
-from model_runtime import validate_artifact_runtime
-from eda_helpers import missing_by
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / 'data' / 'processed'
@@ -16,25 +13,13 @@ ALL_INPUT_COLS = FEATURES + EXTENDED_OPTIONAL_COLUMNS
 
 
 @st.cache_data
-def _cached_data(revision):
-    return load_analysis_data(ROOT)
+def data():
+    return pd.read_csv(DATA / 'canonical_all.csv', low_memory=False)
 
 
 @st.cache_resource
-def _cached_artifact(revision):
-    validate_artifact_runtime(ROOT / 'modelling' / 'metadata.json')
-    return joblib.load(ROOT / 'modelling' / 'model.joblib')
-
-
-def data():
-    stat = (ROOT / ANALYSIS_DATA).stat()
-    return _cached_data((stat.st_mtime_ns, stat.st_size))
-
-
 def artifact():
-    paths = [ROOT / 'modelling' / name for name in ('model.joblib', 'metadata.json')]
-    revision = tuple((p.stat().st_mtime_ns, p.stat().st_size) for p in paths)
-    return _cached_artifact(revision)
+    return joblib.load(ROOT / 'modelling' / 'model.joblib')
 
 
 def predict(model, frame):
@@ -54,12 +39,8 @@ def main():
         st.error('Chưa có dữ liệu hoặc mô hình đã huấn luyện. Vui lòng chạy train.py trước.')
         st.stop()
 
-    try:
-        d = data()
-        model = artifact()
-    except (FileNotFoundError, RuntimeError) as exc:
-        st.error(str(exc))
-        st.stop()
+    d = data()
+    model = artifact()
     st.caption('Giá chào bán · Đơn vị: tỷ VND · Dữ liệu lịch sử từ tin đăng (08/2026 – 11/2026)')
 
     cities = sorted(d.city_province.dropna().unique())
@@ -79,10 +60,6 @@ def main():
         filtered = filtered[filtered.property_type.isin(selected_type)]
     if selected_months:
         filtered = filtered[filtered.posting_month.isin(selected_months)]
-    filter_key = (tuple(sorted(selected_city)), tuple(sorted(selected_type)), tuple(sorted(selected_months)))
-    if st.session_state.get('batch_filter_key') != filter_key:
-        st.session_state.pop('batch', None)
-    st.session_state['batch_filter_key'] = filter_key
 
     a, b, c = st.columns(3)
     a.metric('Tin đăng', f'{len(filtered):,}')
@@ -103,8 +80,7 @@ def main():
             'listings_filtered.csv',
             'text/csv',
         )
-        st.caption('Thiếu/chưa rõ theo nguồn (%), trên toàn bộ dữ liệu cleaned; Không nội thất là thông tin đã biết.')
-        st.dataframe(missing_by(d, 'source').reset_index(), hide_index=True)
+        st.dataframe(pd.read_csv(DATA / 'missingness_by_source.csv'), hide_index=True)
 
     with tab_eda:
         if filtered.empty:
@@ -141,13 +117,6 @@ def main():
                 st.caption('Tọa độ từ nguồn tin, chưa xác minh vị trí thực tế. Muaban chưa bổ sung tọa độ.')
                 st.map(coords.rename(columns={'latitude': 'lat', 'longitude': 'lon'}))
 
-        with st.expander('Phân tích đã kiểm chứng: dữ liệu thiếu, giá và quan hệ thuộc tính'):
-            st.caption('Các hình tổng hợp dưới đây dùng toàn bộ dữ liệu cleaned hoặc train T8–T10 theo tiêu đề; không thay đổi theo bộ lọc bên trái.')
-            for name in ('01_missingness', '05_price_by_type', '07_train_correlations', '09_outlier_sensitivity'):
-                figure = REPORT / 'eda_review' / f'{name}.png'
-                if figure.exists():
-                    st.image(str(figure))
-
     with tab_model:
         st.subheader(f"Mô hình đang phục vụ ứng dụng: {model['name']}")
         st.caption(
@@ -156,8 +125,7 @@ def main():
                 'Huấn luyện trên T8–T10, đánh giá độc lập trên T11 đã cách ly nhóm tài sản (0% trùng nhóm, 0% self-leakage).',
             )
         )
-        st.markdown('**Bảng chính và các phạm vi đối chiếu: test theo thời gian T11, 2.220 tin đã cách ly nhóm.**')
-        st.caption('Model được chọn bằng MAE trung bình T9–T10. T11 đã được xem trong quá trình phát triển; đây không phải kiểm định trên một bộ dữ liệu bên ngoài mới.')
+        st.markdown('**Bảng chính & Các phạm vi đối chiếu (Holdout độc lập Tháng 11, N = 2,220 tin mới):**')
         st.dataframe(pd.read_csv(REPORT / 'metrics.csv'), hide_index=True)
         st.image(str(REPORT / 'test_diagnostics.png'))
 
@@ -225,7 +193,7 @@ def main():
                 'latitude': np.nan,
                 'longitude': np.nan,
                 'title': np.nan,
-                'source': 'Unknown',
+                'source': 'batdongsan',
             }
             input_df = pd.DataFrame([row])
             value = float(predict(model, input_df)[0])

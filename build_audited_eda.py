@@ -21,6 +21,9 @@ REPORT=ROOT/'reports/eda_review'
 def main():
     REPORT.mkdir(parents=True,exist_ok=True)
     files=list((ROOT/'data/raw').glob('*.csv'))+list((ROOT/'data/processed').rglob('*.csv'))
+    files += [ROOT/name for name in ['train.py','ml_pipeline.py','streamlit_app.py',
+        'modelling/model.joblib','modelling/metadata.json','modelling/selection.json',
+        'reports/metrics.csv','reports/test_predictions.csv']]
     before={str(p.relative_to(ROOT)):hashlib.sha256(p.read_bytes()).hexdigest() for p in files}
     cells=[]
     def md(text):
@@ -51,7 +54,6 @@ ROOT=next(p for p in [Path.cwd(),*Path.cwd().parents]
 sys.path.insert(0,str(ROOT))
 from eda_helpers import (NUMERIC_EDA,CATEGORICAL_EDA,missing_mask,missing_summary,
                          missing_by,price_summary,train_outlier_flags)
-from project_data import load_analysis_data
 OUT=ROOT/'reports/eda_review'
 OUT.mkdir(parents=True,exist_ok=True)
 pd.set_option('display.max_columns',30)
@@ -61,7 +63,7 @@ def save_figure(fig,name):
     fig.savefig(OUT/(name+'.png'),dpi=140,bbox_inches='tight')
     plt.show()
     plt.close(fig)
-df=load_analysis_data(ROOT)
+df=pd.read_csv(ROOT/'data/processed/monthly_fold/canonical_all_cleaned.csv',low_memory=False)
 initial_property_counts=df.property_type.value_counts(dropna=False).copy()
 input_hash=hashlib.sha256((ROOT/'data/processed/monthly_fold/canonical_all_cleaned.csv').read_bytes()).hexdigest()
 quality=json.loads((ROOT/'data/processed/quality_report.json').read_text(encoding='utf8'))
@@ -304,7 +306,7 @@ fig,ax=plt.subplots(figsize=(10,4));dow.plot.bar(ax=ax,color='#277c74')
 ax.set(title='Phân bố nhãn ngày trong tuần — không suy luận hành vi môi giới',ylabel='Số bản ghi')
 save_figure(fig,'12_weekday_labels')''')
     md('''## 10. Liên hệ với đánh giá mô hình — phần riêng với EDA đầu vào
-Chỉ số tháng 11 lấy từ dự đoán đã lưu của mô hình được chọn bằng validation và đang chạy trên Streamlit, không dùng dự đoán trên train.
+Chỉ số tháng 11 đọc từ báo cáo và dự đoán lịch sử của model cũ. Notebook không train, không đổi model và không xác nhận lại parity của artifact.
 Các so sánh ở đây mô tả lỗi, không được dùng để tuyên bố test chưa từng được xem.
 R² không phải tỷ lệ chính xác; số mẫu nhỏ làm kết quả theo nhóm kém chắc chắn.''')
     code('''metadata=json.loads((ROOT/'modelling/metadata.json').read_text(encoding='utf-8'))
@@ -367,44 +369,6 @@ display(checks)''')
     print('EXECUTED',NOTEBOOK)
     print('CODE CELLS',sum(c.cell_type=='code' for c in nb.cells),'PNG FIGURES',len(list(REPORT.glob('*.png'))))
     print('DATA FILES UNCHANGED',len(before))
-    build_model_report(ksm)
-
-
-def build_model_report(ksm):
-    """Keep the modeling notebook a live view of the canonical reports."""
-    from jupyter_client import KernelManager
-    nb = nbformat.v4.new_notebook(cells=[
-        nbformat.v4.new_markdown_cell('''# Temporal model comparison
-
-Train T8 -> validate T9; train T8–9 -> validate T10; train T8–10 -> test T11.
-Candidate groups are disjoint across each boundary. Internal KNN/target encodings
-and blend fitting use GroupKFold OOF within training. Candidate grouping is heuristic.
-
-The selected model minimizes mean **full-scope MAE on folds 1 and 2** across
-baseline, Ridge, RF, seven advanced components and their blend. Different core and
-advanced feature sets are labeled explicitly. This is a temporal test repeatedly
-inspected during development, not an untouched external validation dataset.
-
-All price errors below use billion VND. IQR reference rows use true-price filtering
-and are post-hoc only. They cannot represent full-market prediction accuracy.'''),
-        nbformat.v4.new_code_cell('''from pathlib import Path
-import json
-import pandas as pd
-from IPython.display import display, Image
-ROOT=next(p for p in [Path.cwd(),*Path.cwd().parents] if (p/'reports/metrics.csv').exists())
-metadata=json.loads((ROOT/'modelling/metadata.json').read_text(encoding='utf-8'))
-print('Serving model:', metadata['name'])
-display(pd.read_csv(ROOT/'reports/metrics.csv'))'''),
-        nbformat.v4.new_code_cell("display(pd.read_csv(ROOT/'reports/monthly_fold_scope_summary.csv'))"),
-        nbformat.v4.new_code_cell("display(pd.read_csv(ROOT/'reports/segment_errors.csv'))\ndisplay(pd.read_csv(ROOT/'reports/largest_errors.csv').head(15))"),
-        nbformat.v4.new_code_cell("display(Image(filename=str(ROOT/'reports/test_diagnostics.png')))\ndisplay(json.loads((ROOT/'reports/artifact_parity.json').read_text(encoding='utf-8')))"),
-    ], metadata={'kernelspec':{'display_name':'Python (project .venv)',
-                              'language':'python','name':'project-eda'}})
-    path=ROOT/'modelling/advanced_ensemble_pipeline.ipynb'
-    manager=KernelManager(kernel_name='project-eda',kernel_spec_manager=ksm)
-    NotebookClient(nb,timeout=180,resources={'metadata':{'path':str(ROOT)}},km=manager).execute()
-    nbformat.write(nb,path)
-    print('EXECUTED',path)
 
 
 if __name__=='__main__':

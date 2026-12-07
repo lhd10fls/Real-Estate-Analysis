@@ -1,5 +1,5 @@
 {
-  "name": "CatBoost MAE (engineered features)",
+  "name": "SmartRealEstateEnsemble",
   "features": [
     "area",
     "front_width",
@@ -38,8 +38,15 @@
   "returns_original_price": true,
   "baseline": false,
   "params": {
-    "ensemble_weights": {},
-    "component": "catboost_mae"
+    "ensemble_weights": {
+      "catboost_rmse": 0.0,
+      "catboost_mae": 0.244,
+      "lgbm_l2": 0.7429,
+      "lgbm_l1": 0.0,
+      "xgb_l2": 0.0,
+      "xgb_l1": 0.0131,
+      "extratrees": 0.0
+    }
   },
   "versions": {
     "pandas": "2.3.3",
@@ -49,46 +56,28 @@
     "lightgbm": "4.7.0",
     "xgboost": "3.2.0",
     "joblib": "1.6.0",
-    "streamlit": "1.66.1",
+    "streamlit": "1.65.0",
     "plotly": "7.1.0",
-    "matplotlib": "3.11.2",
-    "nbformat": "5.11.1",
-    "nbclient": "0.11.0",
-    "ipykernel": "7.4.0"
+    "matplotlib": "3.10.9"
   },
   "dataset_hashes": {
-    "data/processed/batdongsan_canonical.csv": "c77d01fa459345d3f1128bac0a7683a0c7c8149890198c70a8299d4a5ddfd5e4",
-    "data/processed/canonical_all.csv": "78d0ff6a7cc198830c95feb53a0be690723d445c226b480b7647027337fa2c7c",
-    "data/processed/duplicate_candidates.csv": "5abd1f65781d91e0c16f8268a62b78f2c680a32e4ea7650db961aaf3247c0e3d",
-    "data/processed/exact_duplicates_removed.csv": "f9bc72d4fcb0bf383acc37f5ff96d22dfa3a1f374c49f82e7f9c406395182bd3",
-    "data/processed/excluded_from_model.csv": "a4195da957bc5c3f9a82219f81e1418f967892373aba8096122d581f28f450ab",
-    "data/processed/extreme_values_review.csv": "f25bace5ac96836c8f6d9cb492f5d6c57cdaaaaad853a7a17cb68b90a700578e",
-    "data/processed/mapping_city_province.csv": "ae6d256ce2bbd65ba670458d72e54089d859a7ac108292683ad36339e46e52d4",
-    "data/processed/mapping_district.csv": "989479094285045c08582df37b74af2a9dd94d43e11c5f50fb3b7dad662e66a7",
-    "data/processed/mapping_property_type.csv": "1f6b28859f3c27990907cb1e6eab8873901fa5bdef2005f963e20959ad8f86e1",
-    "data/processed/missingness_by_source.csv": "4fc44ad495af0da1351fb282d77828413692238bf4a8790349fea06907b1d772",
-    "data/processed/monthly_fold/canonical_all_cleaned.csv": "e1c926650cb9c027ee33f58a2b23a10013ab9ac932006b06fc04e305d6991760",
-    "data/processed/monthly_fold/fold_1/train.csv": "c0fbacb5be3fd000678af7532b8d88ae155eaf33027acdf5a50b8dd964da2744",
-    "data/processed/monthly_fold/fold_1/train_full.csv": "e0ca292e0ed679fbc0216b90045b716b2d3597742eeb6aa3b10d14625e476427",
-    "data/processed/monthly_fold/fold_1/validation.csv": "62a3ba49e8fb859963cda809c85e5a74b84178cde5581e5f926c46069163bce4",
-    "data/processed/monthly_fold/fold_1/validation_full.csv": "fd1c01b50a4502c9c3412628913a4c8fba9024204a277373559056153f066f60",
-    "data/processed/monthly_fold/fold_2/train.csv": "ae2ed2d86bac5a1e2c3f5d029247524501659a96ea26b8b5f1fb300387825c6c",
-    "data/processed/monthly_fold/fold_2/train_full.csv": "a25abd0c681eda3eb0dec80464bd3039e6685055a604cc7a7ced844fd55a0255",
-    "data/processed/monthly_fold/fold_2/validation.csv": "c22f5b518bd5dd2bf8ab179db44a880fcf3d5ff6ad5c3f61545228e1bb8a13db",
-    "data/processed/monthly_fold/fold_2/validation_full.csv": "b4dd45ee16a82f9e51c349b58d319c895d592a8ba87612a461dc3c24fb6e7a5c",
-    "data/processed/monthly_fold/fold_3/train.csv": "7a0df6bdfceaba9e93c1fb75debb56b583c21e7182ddca97e79e6696762dc7e5",
-    "data/processed/monthly_fold/fold_3/train_full.csv": "4166836133686d1e46c6b2098ba2654f77065e17c6c628680906e1d88939961d",
-    "data/processed/monthly_fold/fold_3/validation.csv": "e6fe19aa3ac7e94242b704ab4b21f3aaa9c8b9873cdb9cb4a1cfed7605cce8b2",
-    "data/processed/monthly_fold/fold_3/validation_full.csv": "ef783922cb551ca0b392a8672ffdeaa36977179db672c11bbd176842f45d7924",
-    "data/processed/monthly_fold/fold_summary.csv": "490f28e74611a44941168649a3b7d641f80d6b53dcf76f5310f18448946e1aa2",
-    "data/processed/monthly_fold/price_label_review.csv": "6caf9a800beaf0040986c2eabaedb14925e6d881d0330215a5660a9ec9650335",
-    "data/processed/muaban_canonical.csv": "7eb153ec40402632deafe5ab320085207cd23c35b96068a482f6e3f8dec245f9",
-    "data/processed/parse_issues.csv": "7c6444abbd249c04f9484cc0e915c2c01f422cda5faa3d8124d31a56e9c5448c",
-    "data/processed/split_manifest.csv": "181f5a35950d5923850098270046f7c9d9025a3c314c170bd2e9ab0e37dc5189",
-    "data/processed/url_conflicts.csv": "5e03156b524ea41f109b89452202c1e142f4a65a2577ae99bf96a4a47110089e",
-    "data/processed/X_test.csv": "bc0c3806deee4011d9e43226300a5dd02265424c50eed020b5d60cb1f9eed4cc",
-    "data/processed/X_train.csv": "070cbc5e541de0693b681c04affa152244f0f0c67d3c85fd7df8cadea5881807",
-    "data/processed/y_test.csv": "40989f77a53170b0064976d25c5a6be222d1d67bba2ba41b3deeec6b13a07a2c",
-    "data/processed/y_train.csv": "f796add232f5b6800be77d6360929707a5ae316c15cb2a6b313d63dbe4a514b0"
+    "X_test.csv": "64bd5a4883281875b7972bf1c471740bd569381d04470ee8189fc73b3b97c4df",
+    "X_train.csv": "84ad83e4c1b77b64ff1b22dc3e0aa11655010e750071ca0a017552e84e9adda0",
+    "batdongsan_canonical.csv": "c8e043d81a38a444e76bb9337a1256d07ed7a747cb278676a9a595e96265857d",
+    "canonical_all.csv": "c928169e0799f1673234122760140ccfdffdb9af0249a388c381b7a465b286c0",
+    "duplicate_candidates.csv": "24cbc59b0e354349e539f245bffa1b072058d31d516dd048ab8b3548eb844028",
+    "exact_duplicates_removed.csv": "720e6e149ae202771569e56ec5e0142c58cbcd5594ce83be69317ea07da7f3f1",
+    "excluded_from_model.csv": "26917dcfae3475296062fb850fe41f9c6013aaead4f04d3bf792d7c79f129ec2",
+    "extreme_values_review.csv": "fc8e7538d42b1b0a3ab67de972bb6f55c5fc82b8519e495728a82b0204427328",
+    "mapping_city_province.csv": "78285ff5bcbff2fcade088f3eabdb55546bd262073689a3894203b05dfe4c9a6",
+    "mapping_district.csv": "c75305980ff47d62941548b0d53a058955554d231dc8edf98e572229dd33210e",
+    "mapping_property_type.csv": "70a96f039d6aab3810437e49a8e2eab35410fffd42034fcc1962dbfc504d8ddb",
+    "missingness_by_source.csv": "7d9f6416bb5af549818bb8930a437113700e74a0531af53f3387b2aee297f892",
+    "muaban_canonical.csv": "8bb6609b26be26e22e64fa005f1098a1f4d5b2d7e399d07cc929056331e3da1b",
+    "parse_issues.csv": "8fc37964d1705f82f62e033e82178d63c7f57bcc4f98d27e8351eb7da5183e60",
+    "split_manifest.csv": "f2dbcc373ed87728acb8f626a289be4929fcdfe9b915530f98bbf6e4c80786b5",
+    "url_conflicts.csv": "40156f9558ee60de76b7889c5de0286c6425f962a3671b93b9ab2b3f116521a7",
+    "y_test.csv": "d7145ab0a1bae906152d95252d2544c66b6b9cc3b22af710fe9de24745851f4c",
+    "y_train.csv": "86855f07d8e6e809a588cbfd101a46eb2fe1a5401963391b01ece8d235e205df"
   }
 }
