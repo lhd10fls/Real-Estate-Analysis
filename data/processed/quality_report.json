@@ -15,10 +15,6 @@
   },
   "canonical_rows": 10173,
   "model_rows": 9694,
-  "split_counts": {
-    "train": 7728,
-    "test": 1966
-  },
   "url_conflict_rows": 38,
   "url_conflict_groups": 19,
   "candidate_groups": 378,
@@ -120,6 +116,6 @@
     "No imputation, scaling, external geocoding or model training performed.",
     "Candidate groups do not establish true property identity; unknown duplicates may remain.",
     "Historical location labels retained; not a current administrative-boundary migration.",
-    "Test split is approximate 20 percent by deterministic candidate group hash."
+    "Train/validation splits are generated chronologically by rebuild_monthly_fold.py under data/processed/monthly_fold/."
   ]
 }

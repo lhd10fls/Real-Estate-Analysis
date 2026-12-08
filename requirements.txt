@@ -8,3 +8,6 @@ joblib==1.6.0
 streamlit==1.65.0
 plotly==7.1.0
 matplotlib==3.10.9
+selenium==4.54.0
+undetected-chromedriver==3.5.5
+setuptools

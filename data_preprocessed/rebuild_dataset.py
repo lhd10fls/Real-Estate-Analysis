@@ -282,15 +282,10 @@ def main():
     eligible['posted_date'] = pd.to_datetime(eligible['posted_date'], errors='coerce')
     if eligible.posted_date.isna().any():
         raise ValueError('Eligible listings have missing or invalid posted_date')
-    # Deterministic group-isolated 80/20 split so no candidate property group leaks across splits.
-    eligible['split'] = eligible.candidate_group_id.map(
-        lambda s: 'test' if int(digest('split42:' + s)[:8], 16) / 2**32 < .2 else 'train')
     # EDA-only target-derived columns are never exported as model inputs.
     d['price_per_m2'] = d.price * 1000 / d.area
     d['log_price'] = np.log1p(d.price)
     write(d, 'canonical_all.csv')
-    for source in ['batdongsan', 'muaban']:
-        write(d[d.source.eq(source)], f'{source}_canonical.csv')
     write(pd.concat([bd, md], ignore_index=True), 'exact_duplicates_removed.csv')
     write(d[d.url_conflict], 'url_conflicts.csv')
     write(d[d.candidate_group_size.gt(1)], 'duplicate_candidates.csv')
@@ -310,20 +305,11 @@ def main():
                             'missing_or_unknown':int(unknown.sum()),
                             'missing_or_unknown_pct':round(float(unknown.mean()*100),2)})
     write(pd.DataFrame(quality), 'missingness_by_source.csv')
-    write(eligible[['record_id','source','candidate_group_id','posted_date','split']], 'split_manifest.csv')
-    for split in ['train','test']:
-        subset = eligible[eligible.split.eq(split)]
-        write(subset[['record_id'] + FEATURES], f'X_{split}.csv')
-        write(subset[['record_id','price']], f'y_{split}.csv')
-    train_groups = set(eligible.loc[eligible.split.eq('train'), 'candidate_group_id'])
-    test_groups = set(eligible.loc[eligible.split.eq('test'), 'candidate_group_id'])
-    assert not train_groups.intersection(test_groups)
     assert not d.record_id.duplicated().any()
     assert d.loc[d.raw__property_type.eq('Nhà riêng'), 'property_type'].eq('Nhà riêng').all()
     assert d.loc[d.source.eq('muaban'), 'n_floors'].isna().sum() == m.n_floors.isna().sum()
     stats = {'sources': {'batdongsan': bs, 'muaban': ms},
              'canonical_rows': len(d), 'model_rows': len(eligible),
-             'split_counts': eligible.split.value_counts().to_dict(),
              'url_conflict_rows': int(d.url_conflict.sum()),
              'url_conflict_groups': int(d.loc[d.url_conflict,'url'].nunique()),
              'candidate_groups': int(d.loc[d.candidate_group_size.gt(1),'candidate_group_id'].nunique()),
@@ -340,7 +326,7 @@ def main():
                             'No imputation, scaling, external geocoding or model training performed.',
                             'Candidate groups do not establish true property identity; unknown duplicates may remain.',
                             'Historical location labels retained; not a current administrative-boundary migration.',
-                            'Test split is approximate 20 percent by deterministic candidate group hash.']}
+                            'Train/validation splits are generated chronologically by rebuild_monthly_fold.py under data/processed/monthly_fold/.']}
     (OUT/'quality_report.json').write_text(json.dumps(stats, ensure_ascii=False, indent=2), encoding='utf-8')
     print(json.dumps(stats, ensure_ascii=False, indent=2))
 

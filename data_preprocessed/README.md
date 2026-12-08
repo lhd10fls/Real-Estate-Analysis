@@ -42,7 +42,6 @@ Các notebook mô hình trong `modelling` đọc `data/processed/monthly_fold`. 
 | File | Mục đích |
 |---|---|
 | canonical_all.csv | Bảng chuẩn hóa có truy vết, gồm cả tin thiếu giá và xung đột URL |
-| batdongsan_canonical.csv, muaban_canonical.csv | Bảng chuẩn từng nguồn |
 | exact_duplicates_removed.csv | ID dòng bỏ, ID dòng giữ và lý do |
 | url_conflicts.csv | Các URL có nội dung khác nhau, cần kiểm tra thủ công |
 | duplicate_candidates.csv | Các nhóm giống vị trí/đặc điểm, không tự xóa |
@@ -51,10 +50,9 @@ Các notebook mô hình trong `modelling` đọc `data/processed/monthly_fold`. 
 | excluded_from_model.csv | Thiếu giá/diện tích hợp lệ hoặc xung đột URL; không bị xóa khỏi canonical |
 | mapping_*.csv | Mapping thực tế địa danh, loại nhà, kèm số dòng |
 | missingness_by_source.csv | Missing/unknown theo nguồn và cột |
-| split_manifest.csv | ID và nhóm của từng dòng train/test |
-| X_train.csv, X_test.csv | Features chưa impute/encode/scale; có record_id để join, không dùng ID làm feature |
-| y_train.csv, y_test.csv | Nhãn price trên thang tỷ VND gốc, cùng thứ tự ID với X |
 | quality_report.json | Số liệu tổng hợp, fingerprint raw, giới hạn |
+| monthly_fold/canonical_all_cleaned.csv | Bản canonical chốt sau kiểm toán sửa 3 nhãn giá & lọc tọa độ Việt Nam |
+| monthly_fold/fold_1..fold_3/{train_full,validation_full}.csv | 3 fold mở rộng theo tháng, cách ly 100% nhóm `candidate_group_id` (0 overlap, không lọc outlier trên đĩa) |
 
 ## Chia tập và chống leakage
 
