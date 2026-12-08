@@ -114,11 +114,10 @@ class ModelEligibilityTests(unittest.TestCase):
     def test_exported_monthly_folds_have_zero_group_overlap_and_strict_chronology(self):
         for name in ("fold_1", "fold_2", "fold_3"):
             folder = OUTPUT / name
-            for tr_file, va_file in (("train_full.csv", "validation_full.csv"), ("train.csv", "validation.csv")):
-                tr = pd.read_csv(folder / tr_file, low_memory=False)
-                va = pd.read_csv(folder / va_file, low_memory=False)
-                self.assertTrue(set(tr[GROUP_COLUMN].dropna()).isdisjoint(set(va[GROUP_COLUMN].dropna())))
-                self.assertLess(pd.to_datetime(tr[TIME_COLUMN]).max(), pd.to_datetime(va[TIME_COLUMN]).min())
+            tr = pd.read_csv(folder / "train_full.csv", low_memory=False)
+            va = pd.read_csv(folder / "validation_full.csv", low_memory=False)
+            self.assertTrue(set(tr[GROUP_COLUMN].dropna()).isdisjoint(set(va[GROUP_COLUMN].dropna())))
+            self.assertLess(pd.to_datetime(tr[TIME_COLUMN]).max(), pd.to_datetime(va[TIME_COLUMN]).min())
 
 
 if __name__ == "__main__":

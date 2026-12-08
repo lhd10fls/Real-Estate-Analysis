@@ -228,12 +228,9 @@ def export_folds(cleaned):
 
         folder = OUTPUT / name
         folder.mkdir(parents=True, exist_ok=True)
-        # Primary evaluation splits: full group-isolated train & validation (NO target filtering!)
+        # Export only full group-isolated splits (NO target/outlier filtering on disk).
         train_full.to_csv(folder / "train_full.csv", index=False, encoding="utf-8-sig")
         validation_full.to_csv(folder / "validation_full.csv", index=False, encoding="utf-8-sig")
-        # Secondary IQR-filtered splits (strictly group-isolated, for scoped comparison)
-        train_iqr.to_csv(folder / "train.csv", index=False, encoding="utf-8-sig")
-        validation_iqr.to_csv(folder / "validation.csv", index=False, encoding="utf-8-sig")
 
         fold_summary.append({
             "fold": name,

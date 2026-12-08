@@ -35,7 +35,7 @@ Real-Estate-Analysis/
 │           ├── canonical_all_cleaned.csv     # Reviewed canonical snapshot (used by EDA, Train & App)
 │           ├── price_label_review.csv        # Audit log of title-corroborated unit fixes
 │           ├── fold_summary.csv              # Exact fold counts, group-isolation & IQR coverage
-│           └── fold_1..fold_3/               # train_full.csv, validation_full.csv, train.csv, validation.csv
+│           └── fold_1..fold_3/               # train_full.csv & validation_full.csv (0 group overlap)
 ├── data_preprocessed/
 │   ├── rebuild_dataset.py                    # Deterministic ETL from raw CSVs
 │   ├── rebuild_monthly_fold.py               # Label review, coordinate cleanup & group-isolated folds
@@ -49,10 +49,7 @@ Real-Estate-Analysis/
 ├── modelling/
 │   ├── model.joblib                          # Single unified production model (19.27 MB, compressed)
 │   ├── metadata.json & selection.json        # Model specs, package versions, dataset hashes & OOF weights
-│   ├── advanced_ensemble_pipeline.ipynb      # Official zero-leakage modeling & evaluation notebook
-│   ├── ridge_regression.ipynb                # [Historical baseline experiment]
-│   ├── random_forest.ipynb                   # [Historical baseline experiment]
-│   └── random_forest_xgboost_ensemble.ipynb  # [Historical baseline experiment]
+│   └── advanced_ensemble_pipeline.ipynb      # Official zero-leakage modeling & evaluation notebook
 ├── reports/
 │   ├── metrics.csv                           # Official Month 11 holdout comparison (all 3 scopes)
 │   ├── monthly_fold_scope_summary.csv        # Fold 1–3 metrics across all models & scopes
@@ -142,4 +139,3 @@ All candidate models are trained on `T8–T10` (`N = 7,306`, **zero overlap** wi
 
 ### Key Takeaways
 - **`SmartRealEstateEnsemble`** (CatBoost RMSE/MAE + LightGBM L2/L1 + XGBoost L2/L1 + ExtraTrees with GroupKFold OOF weights) beats the 10-feature Random Forest baseline across **every single fold and every single scope**: **+0.286** original-scale $R^2$ (`0.467` $\rightarrow$ `0.7535`), **-27.0%** MAE (`8.44B` $\rightarrow$ `6.16B`), **-32.0%** RMSE (`36.39B` $\rightarrow$ `24.75B`), and **$R^2 = 0.8066$** on the deployable residential scope (`area <= 225 m²`, `89.1%` market coverage).
-- Note on historical notebooks: `modelling/ridge_regression.ipynb`, `modelling/random_forest.ipynb`, and `modelling/random_forest_xgboost_ensemble.ipynb` are preserved as earlier exploratory baselines; `modelling/advanced_ensemble_pipeline.ipynb` and `reports/metrics.csv` represent the final audited benchmark.

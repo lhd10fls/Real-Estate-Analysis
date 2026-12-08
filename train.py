@@ -133,7 +133,6 @@ def main():
         'actual_price': va3['price'].to_numpy(dtype=float),
     })
     fold_weights = {}
-    monthly_pred_frames = []
 
     print('=== LEAK-FREE EXPANDING-WINDOW EVALUATION (GROUP-ISOLATED, FULL + SCOPED) ===', flush=True)
     for name, est_proto, is_base, uses_ext in candidates:
@@ -189,15 +188,6 @@ def main():
                             'MedAE': cm['median_absolute_error_billion'],
                             'MdAPE': cm['mdape_pct'],
                         })
-                monthly_pred_frames.append(pd.DataFrame({
-                    'fold': fold_num,
-                    'model': name,
-                    'record_id': va_df['record_id'].to_numpy(),
-                    'actual_price': y_va,
-                    'predicted_price': pred,
-                    'in_area_scope': mask_area,
-                    'in_iqr_reference': mask_iqr,
-                }))
 
             if fold_num == 3:
                 fold3_models[name] = fitted
@@ -217,12 +207,6 @@ def main():
     comp_df = pd.DataFrame(component_rows)
     scope_df.to_csv(REPORT / 'monthly_fold_scope_summary.csv', index=False)
     comp_df.to_csv(REPORT / 'monthly_fold_model_comparison.csv', index=False)
-    comp_df[comp_df['scope'] == 'iqr_reference'].to_csv(
-        REPORT / 'rf_xgboost_ensemble_monthly_fold_coordinates_metrics.csv', index=False
-    )
-    pd.concat(monthly_pred_frames, ignore_index=True).to_csv(
-        REPORT / 'rf_xgboost_ensemble_monthly_fold_coordinates_predictions.csv', index=False
-    )
 
     # Model selection strictly on development folds (Fold 1 & Fold 2) FULL unfiltered MAE!
     dev_df = scope_df[(scope_df['fold'].isin([1, 2])) & (scope_df['scope'] == 'full_unfiltered')]
@@ -403,10 +387,6 @@ def main():
 
     (OUT / 'metadata.json').write_text(
         json.dumps({k: v for k, v in artifact.items() if k != 'model'}, ensure_ascii=False, indent=2),
-        encoding='utf-8',
-    )
-    (ROOT / 'requirements.txt').write_text(
-        '\n'.join(f'{k}=={v}' for k, v in versions.items()) + '\n',
         encoding='utf-8',
     )
 

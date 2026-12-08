@@ -46,20 +46,17 @@ class ExportTests(unittest.TestCase):
             self.assertTrue(m.loc[m['raw__'+col].isna(), col].isna().all())
         self.assertTrue(d.loc[d.raw__property_type.eq('Nhà riêng'), 'property_type'].eq('Nhà riêng').all())
 
-    def test_split_and_features(self):
-        manifest = pd.read_csv(OUT/'split_manifest.csv')
-        self.assertTrue(manifest.groupby('candidate_group_id').split.nunique().eq(1).all())
-        all_ids = []
-        for split in ['train','test']:
-            x = pd.read_csv(OUT/f'X_{split}.csv')
-            y = pd.read_csv(OUT/f'y_{split}.csv')
-            self.assertEqual(list(x.columns), ['record_id']+FEATURES)
-            self.assertEqual(x.record_id.tolist(), y.record_id.tolist())
-            self.assertEqual(set(x.record_id), set(manifest.loc[manifest.split.eq(split),'record_id']))
-            all_ids.extend(x.record_id)
-        self.assertEqual(len(all_ids),len(set(all_ids)))
+    def test_eligible_and_features(self):
+        d = pd.read_csv(OUT/'canonical_all.csv', low_memory=False)
+        eligible = d[d.eligible_for_model]
+        for col in ['record_id', 'candidate_group_id', 'price'] + FEATURES:
+            self.assertIn(col, eligible.columns)
+        self.assertTrue(eligible.price.gt(0).all())
+        self.assertTrue(eligible.area.gt(0).all())
+        self.assertFalse(eligible.candidate_group_id.isna().any())
+        self.assertFalse(eligible.record_id.duplicated().any())
         conflicts = pd.read_csv(OUT/'url_conflicts.csv')
-        self.assertFalse(set(all_ids).intersection(conflicts.record_id))
+        self.assertFalse(set(eligible.record_id).intersection(conflicts.record_id))
 
     def test_temporal_features(self):
         d = pd.read_csv(OUT/'canonical_all.csv', low_memory=False)

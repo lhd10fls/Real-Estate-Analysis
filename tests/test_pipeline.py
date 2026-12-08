@@ -17,8 +17,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class PipelineTests(unittest.TestCase):
     def test_train_only_imputation(self):
-        x = pd.read_csv(ROOT / 'data/processed/X_train.csv')[FEATURES].head(50)
-        y = pd.read_csv(ROOT / 'data/processed/y_train.csv').price.head(50)
+        sample = pd.read_csv(ROOT / 'data/processed/monthly_fold/fold_3/train_full.csv', low_memory=False).head(50)
+        x = sample[FEATURES].copy()
+        y = sample['price'].copy()
         x.loc[x.index[:5], 'front_width'] = np.nan
         model = make_model(Ridge(solver='lsqr', alpha=10), True).fit(x, y)
         imputer = model.regressor_.named_steps['preprocess'].named_transformers_['numeric'].named_steps['impute']
@@ -31,7 +32,7 @@ class PipelineTests(unittest.TestCase):
         self.assertAlmostEqual(before[1], x.front_width.median())
 
     def test_input_validation(self):
-        x = pd.read_csv(ROOT / 'data/processed/X_train.csv')[FEATURES].head(1)
+        x = pd.read_csv(ROOT / 'data/processed/monthly_fold/fold_3/train_full.csv', low_memory=False)[FEATURES].head(1)
         with self.assertRaises(ValueError):
             prepare_inputs(x.drop(columns='area'))
         x['area'] = -1
