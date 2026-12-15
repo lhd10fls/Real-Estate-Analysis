@@ -19,8 +19,8 @@ IQR_MULTIPLIER = 1.5
 def isolate_validation_groups(train, validation, group_col=GROUP_COLUMN):
     """Remove validation rows whose candidate group already appeared in train.
 
-    Keeps full historical training rows intact while guaranteeing zero candidate-group
-    overlap between train and validation (unseen-property evaluation).
+    Keeps full historical training rows intact and removes candidate-group
+    overlap from validation for unseen-group evaluation.
     """
     train_groups = set(train[group_col].dropna())
     in_train = validation[group_col].isin(train_groups)

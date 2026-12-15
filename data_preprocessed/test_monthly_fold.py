@@ -111,7 +111,7 @@ class ModelEligibilityTests(unittest.TestCase):
         self.assertEqual(isolated["record_id"].tolist(), ["d"])
         self.assertTrue(set(train[GROUP_COLUMN]).isdisjoint(set(isolated[GROUP_COLUMN])))
 
-    def test_exported_monthly_folds_have_zero_group_overlap_and_strict_chronology(self):
+    def test_exported_monthly_folds_are_group_isolated_and_chronological(self):
         for name in ("fold_1", "fold_2", "fold_3"):
             folder = OUTPUT / name
             tr = pd.read_csv(folder / "train_full.csv", low_memory=False)

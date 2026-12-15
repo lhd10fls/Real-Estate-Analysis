@@ -52,11 +52,11 @@ Các notebook mô hình trong `modelling` đọc `data/processed/monthly_fold`. 
 | missingness_by_source.csv | Missing/unknown theo nguồn và cột |
 | quality_report.json | Số liệu tổng hợp, fingerprint raw, giới hạn |
 | monthly_fold/canonical_all_cleaned.csv | Bản canonical chốt sau kiểm toán sửa 3 nhãn giá & lọc tọa độ Việt Nam |
-| monthly_fold/fold_1..fold_3/{train_full,validation_full}.csv | 3 fold mở rộng theo tháng, cách ly 100% nhóm `candidate_group_id` (0 overlap, không lọc outlier trên đĩa) |
+| monthly_fold/fold_1..fold_3/{train_full,validation_full}.csv | 3 fold mở rộng theo tháng; các nhóm `candidate_group_id` xuất hiện trong train được loại khỏi validation |
 
-## Chia tập và chống leakage
+## Chia tập
 
-Nhóm nghi cùng tài sản dựa trên city, district, địa chỉ chuẩn hóa chữ/khoảng trắng, loại nhà, diện tích và số phòng/tầng; không dùng giá để tạo nhóm. Các nhóm này giữ nguyên khi chia bằng hash cố định với seed 42, test xấp xỉ 20%. Đây là kiểm soát chồng nhóm đã phát hiện, không phải chứng minh đã nhận diện mọi tài sản trùng. Các căn khác nhau cùng tòa nhà có thể bị gom nhóm khi thông tin giống nhau; chúng vẫn giữ thành các dòng riêng.
+Nhóm nghi cùng tài sản dựa trên city, district, địa chỉ chuẩn hóa chữ/khoảng trắng, loại nhà, diện tích và số phòng/tầng; không dùng giá để tạo nhóm. Các nhóm này giữ nguyên khi chia bằng hash cố định với seed 42. Đây là kiểm soát chồng nhóm đã phát hiện, không phải chứng minh đã nhận diện mọi tài sản trùng. Các căn khác nhau cùng tòa nhà có thể bị gom nhóm khi thông tin giống nhau; chúng vẫn giữ thành các dòng riêng.
 
 Fold theo thời gian duy nhất được xuất từ `canonical_all.csv` sau bước lọc model eligibility và dữ liệu mục tiêu/diện tích/ngày đăng hợp lệ, sau đó cắt outlier IQR theo từng fold. Do validation cũng bị lọc theo giá/diện tích thật, metric fold chỉ phản ánh các dòng nằm trong ngưỡng IQR và không đại diện cho toàn bộ phân khúc giá cao/diện tích lớn.
 
