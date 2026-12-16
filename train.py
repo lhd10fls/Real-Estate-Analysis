@@ -2,16 +2,16 @@
 
 Protocol:
 - Expanding-window development CV: Fold 1 (T8 -> T9) and Fold 2 (T8-T9 -> T10),
-  strictly group-isolated (train candidate groups disjoint from validation groups).
+  uses group-isolated validation (candidate groups are kept together).
 - Independent final holdout: Fold 3 (T8-T10 -> T11 unseen groups, N=2,220).
 - Primary evaluation scope: ALL eligible unseen-group listings (NO target filtering).
 - Secondary scopes reported transparently:
     1. Feature-scoped residential (area <= train IQR area bound, ~89% coverage,
        deployable because area is known prior to prediction).
     2. Historical IQR reference scope (price <= train IQR upper & area <= area upper,
-       explicitly marked as post-hoc reference scope, never claimed as full-market MAE).
-- Single compressed production artifact (`modelling/model.joblib`, <25 MB) is the exact
-  Fold-3 evaluated model so App, Tests, and Report share 100% identical parity.
+       reported separately as a post-hoc reference.
+- The serialized production artifact (`modelling/model.joblib`, <25 MB) is the
+  Fold-3 evaluated model used by the app and referenced by the reports.
 """
 from pathlib import Path
 import hashlib
@@ -92,7 +92,7 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     REPORT.mkdir(parents=True, exist_ok=True)
 
-    # Remove legacy duplicate artifact if present so only one canonical model exists.
+    # Remove the legacy duplicate artifact so only one production model remains.
     legacy_artifact = OUT / 'advanced_ensemble_monthly_fold.joblib'
     if legacy_artifact.exists():
         legacy_artifact.unlink()
@@ -208,7 +208,7 @@ def main():
     scope_df.to_csv(REPORT / 'monthly_fold_scope_summary.csv', index=False)
     comp_df.to_csv(REPORT / 'monthly_fold_model_comparison.csv', index=False)
 
-    # Model selection strictly on development folds (Fold 1 & Fold 2) FULL unfiltered MAE!
+    # Select on development folds (Fold 1 and Fold 2) using full holdout-scope MAE.
     dev_df = scope_df[(scope_df['fold'].isin([1, 2])) & (scope_df['scope'] == 'full_unfiltered')]
     dev_summary = dev_df.groupby('model').agg(
         cv_mae=('mae_billion', 'mean'),
@@ -253,7 +253,7 @@ def main():
     (OUT / 'selection.json').write_text(
         json.dumps({
             'selected': selected,
-            'criterion': 'minimum development expanding-window (Fold 1-2) MAE on full unfiltered group-isolated validation',
+            'criterion': 'minimum development expanding-window (Fold 1-2) MAE on full eligible group-isolated validation',
             'holdout_fold': 'fold_3 (train T8-T10 -> independent test T11 unseen groups)',
             'ensemble_weights_by_fold': fold_weights,
             'selected_artifact_weights': selected_weights,
@@ -261,7 +261,7 @@ def main():
         encoding='utf-8',
     )
 
-    # Save ONE single compressed production artifact (<25 MB, exact Fold-3 evaluated model!)
+    # Save one compressed production artifact for the Fold-3 evaluated model.
     pkgs = ['pandas', 'numpy', 'scikit-learn', 'catboost', 'lightgbm', 'xgboost', 'joblib', 'streamlit', 'plotly', 'matplotlib']
     versions = {k: importlib.metadata.version(k) for k in pkgs}
     in_cols_used = [c for c in ALL_MODEL_INPUT_COLS if c in tr3.columns]
@@ -270,7 +270,7 @@ def main():
         'name': selected,
         'features': FEATURES,
         'input_columns': in_cols_used,
-        'evaluation_protocol': 'Chronological expanding-window + strict GroupKFold isolation (trained on T8-T10, evaluated on independent T11 unseen groups)',
+        'evaluation_protocol': 'Chronological expanding-window with group-isolated validation (trained on T8-T10, evaluated on T11 unseen groups)',
         'target': 'asking_price_billion_vnd',
         'returns_original_price': True,
         'baseline': selected == 'Baseline median',
@@ -282,7 +282,7 @@ def main():
     size_mb = (OUT / 'model.joblib').stat().st_size / (1024 * 1024)
     print(f'\nSaved single compressed artifact: modelling/model.joblib ({size_mb:.2f} MB)', flush=True)
 
-    # Verify exact reload parity on Month 11 independent holdout
+    # Verify prediction parity after reloading the saved model.
     loaded = joblib.load(OUT / 'model.joblib')
     probe = va3[in_cols_used].iloc[:8]
     np.testing.assert_allclose(loaded['model'].predict(probe), fold3_preds[selected].iloc[:8].to_numpy())
@@ -290,7 +290,7 @@ def main():
     metrics_table.to_csv(REPORT / 'metrics.csv', index=False)
     fold3_preds.to_csv(REPORT / 'test_predictions.csv', index=False)
 
-    # Detailed segment errors on FULL unfiltered Month 11 holdout
+    # Detailed segment errors on the full eligible Month 11 holdout
     detail = va3[['record_id', 'source', *FEATURES]].copy()
     detail['actual'] = va3['price'].to_numpy(dtype=float)
     detail['predicted'] = fold3_preds[selected].to_numpy(dtype=float)

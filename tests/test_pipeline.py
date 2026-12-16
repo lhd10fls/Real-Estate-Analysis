@@ -54,7 +54,7 @@ class PipelineTests(unittest.TestCase):
         np.testing.assert_allclose(obj['model'].predict(first)[0], batch[0], rtol=1e-6)
         self.assertTrue(obj['returns_original_price'])
 
-    def test_knn_and_te_zero_self_and_group_leakage(self):
+    def test_label_change_does_not_change_same_group_features(self):
         tr = pd.read_csv(ROOT / 'data/processed/monthly_fold/fold_1/train_full.csv', low_memory=False).head(250)
         z = np.log(tr['price'].to_numpy(dtype=float) / tr['area'].to_numpy(dtype=float))
         groups = tr['candidate_group_id'].to_numpy()

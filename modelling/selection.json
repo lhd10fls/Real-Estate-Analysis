@@ -1,6 +1,6 @@
 {
   "selected": "SmartRealEstateEnsemble",
-  "criterion": "minimum development expanding-window (Fold 1-2) MAE on full unfiltered group-isolated validation",
+  "criterion": "minimum development expanding-window (Fold 1-2) MAE on full eligible group-isolated validation",
   "holdout_fold": "fold_3 (train T8-T10 -> independent test T11 unseen groups)",
   "ensemble_weights_by_fold": {
     "fold_1": {

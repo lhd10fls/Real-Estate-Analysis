@@ -181,12 +181,11 @@ def make_model(estimator, scale=False):
 
 
 class RealEstateFeatureEngineer(BaseEstimator, TransformerMixin):
-    """Leak-free domain, geospatial, hierarchical-imputation, and GroupKFold OOF feature engineer.
+    """Domain, geospatial, and GroupKFold OOF feature engineer.
 
-    All label-dependent features (Spatial KNN price/m2 surfaces and m-estimate Target Encodings)
-    and coordinate centroids are computed strictly OUT-OF-FOLD via GroupKFold during fit_transform(),
-    guaranteeing ZERO self-label leakage (even on tied coordinates) and ZERO group leakage.
-    candidate_group_id is strictly excluded from output features.
+    Label-dependent features are generated from training-only folds during
+    fit_transform(). Candidate groups are kept together and excluded from the
+    generated feature set.
     """
 
     def __init__(self, n_oof_splits=5, te_smooth=10.0, knn_k_list=(5, 15, 30), random_state=42):
@@ -399,7 +398,7 @@ class RealEstateFeatureEngineer(BaseEstimator, TransformerMixin):
         }
 
     def _query_knn_index(self, spatial_q, broad_type_q, knn_state):
-        """Query a strictly disjoint training KNN index (zero self/group leakage)."""
+        """Query a KNN index fitted only on the corresponding training fold."""
         coords_rad = np.radians(spatial_q[['lat_clean', 'lon_clean']].to_numpy())
         y_tr = knn_state['y_tr']
         g_mean = knn_state['global_mean']
@@ -529,8 +528,7 @@ class RealEstateFeatureEngineer(BaseEstimator, TransformerMixin):
         if not return_transformed:
             return self
 
-        # 2. Strictly GroupKFold Out-of-Fold computation for BOTH Spatial KNN and Target Encoding!
-        # Guarantees 0% self-label leakage (even on tied coordinates) and 0% group leakage.
+        # 2. Generate spatial KNN and target-encoding features out of fold.
         splits = _make_cv_splits(len(base), group_arr, self.n_oof_splits, self.random_state)
         oof_spatial = pd.DataFrame(np.nan, index=base.index, columns=self.spatial_cols_, dtype=float)
         oof_knn = pd.DataFrame(np.nan, index=base.index, columns=self.knn_cols_, dtype=float)

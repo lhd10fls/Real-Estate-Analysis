@@ -1,7 +1,7 @@
 # Vietnamese Real Estate Analysis & Price Prediction
 **Course:** IT4142E – Introduction to Data Science | **School:** SoICT, HUST
 
-An end-to-end, auditable Data Science pipeline to crawl, standardize, analyze, model, and predict residential real estate asking prices across Vietnam with strict chronological + group-isolated evaluation and zero data leakage.
+An end-to-end, auditable Data Science pipeline to crawl, standardize, analyze, model, and predict residential real estate asking prices across Vietnam with chronological and group-isolated evaluation.
 
 ---
 
@@ -9,16 +9,16 @@ An end-to-end, auditable Data Science pipeline to crawl, standardize, analyze, m
 
 - **Multi-Source Crawling:** Collects residential real estate listings across 50+ Vietnamese provinces from `batdongsan.com.vn` (Selenium) and `muaban.net` (13,828 raw records $\rightarrow$ 10,173 deduplicated canonical records spanning August–November 2026).
 - **Auditable Preprocessing & Label Review:** Deterministically rebuilds canonical datasets from raw CSVs with SHA-256 fingerprints (`quality_report.json`), exact duplicate logs, URL conflict quarantine, HCMC district alignment (`Thủ Đức - Quận 2/9/Thủ Đức` $\rightarrow$ `2`, `9`, `Thủ Đức`), Vietnam coordinate validation, and title-corroborated unit-mismatch price audits (`price_label_review.csv`).
-- **Strict Zero-Leakage Feature Engineering (`ml_pipeline.py`):**
+- **Feature Engineering (`ml_pipeline.py`):**
   - Models multiplicative pricing directly in **log unit-price space** `log(price / area)` and recovers asking price via `exp(y_hat) * area`.
-  - Computes **Hierarchical Coordinate Centroids** (`Ward >= 3 -> District -> City -> Global`), **Spatial KNN `price/m²` surfaces** (global & same-property-type), **m-estimate Target Encodings**, and **OOF ensemble weights** strictly inside **disjoint `GroupKFold(groups=candidate_group_id)`** folds — verified by unit tests to have **`0.000000` self-leakage and `0.000000` group-leakage** (even on tied centroid coordinates).
+  - Computes hierarchical coordinate centroids, spatial KNN price-per-square-meter features, target encodings, and OOF ensemble weights inside group-isolated cross-validation folds.
   - Extracts domain signals from `address` (`ward`, `street`), `front_road_width`, `source`, non-price physical title keywords, geometric ratios (`total_floor_area`, `est_depth`, `aspect_ratio`), rotated coordinates, and Haversine distance to city CBDs.
 - **Chronological + Group-Isolated Expanding-Window Evaluation:**
   - Development folds: `Fold 1 (T8 -> T9)` and `Fold 2 (T8–T9 -> T10)`.
   - Independent holdout test: `Fold 3 (Train T8–T10 [N = 7,306] -> Test T11 unseen groups [N = 2,220])`.
   - Strictly enforces `train_groups ∩ val_groups = ∅` and `max(train_date) < min(val_date)` on every fold.
-  - Reports **three transparent scopes**: (1) Full Unfiltered Market (`100%` coverage, no target filtering), (2) Deployable Residential Scope (`area <= 225 m²`, `89.1%` coverage), and (3) Post-Hoc IQR Reference Scope (`price <= 39B & area <= 225 m²`, `82.8%` coverage).
-- **Single Unified Production Artifact & Streamlit App:** One compressed `modelling/model.joblib` (**19.27 MB**, exact Fold-3 evaluated `SmartRealEstateEnsemble`, verified bit-for-bit against all 2,220 Month 11 test predictions) serves the 4-tab Streamlit application.
+  - Reports three evaluation scopes: (1) all eligible holdout listings, (2) a deployable area scope (`area <= 225 m²`, 89.1% of holdout rows), and (3) a post-hoc IQR reference scope (`price <= 39B & area <= 225 m²`, 82.8%).
+- **Single Production Artifact & Streamlit App:** The serialized `SmartRealEstateEnsemble` in `modelling/model.joblib` (19.27 MB) serves the 4-tab Streamlit application.
 
 ---
 
@@ -31,7 +31,7 @@ Real-Estate-Analysis/
 │   └── processed/                            # Auditable canonical datasets, manifests & monthly folds
 │       ├── canonical_all.csv                 # Canonical dataset (10,173 listings)
 │       ├── quality_report.json               # Audit summary, SHA-256 hashes & temporal counts
-│       └── monthly_fold/                     # Reviewed snapshot & strictly group-isolated folds
+│       └── monthly_fold/                     # Reviewed snapshot & group-isolated folds
 │           ├── canonical_all_cleaned.csv     # Reviewed canonical snapshot (used by EDA, Train & App)
 │           ├── price_label_review.csv        # Audit log of title-corroborated unit fixes
 │           ├── fold_summary.csv              # Exact fold counts, group-isolation & IQR coverage
@@ -49,7 +49,7 @@ Real-Estate-Analysis/
 ├── modelling/
 │   ├── model.joblib                          # Single unified production model (19.27 MB, compressed)
 │   ├── metadata.json & selection.json        # Model specs, package versions, dataset hashes & OOF weights
-│   └── advanced_ensemble_pipeline.ipynb      # Official zero-leakage modeling & evaluation notebook
+│   └── advanced_ensemble_pipeline.ipynb      # Reproducible modeling & evaluation notebook
 ├── reports/
 │   ├── metrics.csv                           # Official Month 11 holdout comparison (all 3 scopes)
 │   ├── monthly_fold_scope_summary.csv        # Fold 1–3 metrics across all models & scopes
@@ -63,7 +63,7 @@ Real-Estate-Analysis/
 │   ├── test_crawler_csv.py                   # Crawler CSV schema tests
 │   ├── test_pipeline.py                      # Leakage-freedom, imputation & full-parity tests
 │   └── test_streamlit.py                     # App-to-model parity & automated UI tests
-├── ml_pipeline.py                            # Zero-leakage feature engineer & 7-model OOF ensemble
+├── ml_pipeline.py                            # Geospatial feature engineer & OOF ensemble
 ├── train.py                                  # Expanding-window training, evaluation & artifact export
 ├── build_audited_eda.py & eda_helpers.py     # Reproducible audited EDA generator
 ├── run_pipeline.py                           # One-command ETL, tests, training & verification runner
@@ -119,9 +119,9 @@ python build_audited_eda.py
 
 ## 4. Official Experimental Results (Independent Month 11 Unseen-Group Holdout, $N = 2{,}220$)
 
-All candidate models are trained on `T8–T10` (`N = 7,306`, **zero overlap** with Month 11 candidate groups), selected strictly by expanding-window development CV MAE (`Fold 1 & Fold 2`, full unfiltered scope), and evaluated on the independent Month 11 holdout (`N = 2,220`, containing extreme properties up to 1,250B VND and 10,000 m²):
+All candidate models are trained on `T8–T10` (`N = 7,306`) and evaluated on the independent Month 11 holdout (`N = 2,220`). Candidate groups from training are excluded from the holdout. Model selection uses expanding-window development MAE from Fold 1 and Fold 2:
 
-### Primary Table — Full Unfiltered Market (`100%` coverage, no target filtering)
+### Primary Table — All Eligible Holdout Listings
 
 | Model | Dev CV MAE (F1–F2) | Test MAE (B VND) | Test RMSE (B VND) | Test $R^2$ (Price) | Test Log-$R^2$ | Median AE (B VND) | MdAPE (%) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
@@ -138,4 +138,4 @@ All candidate models are trained on `T8–T10` (`N = 7,306`, **zero overlap** wi
 | **SmartRealEstateEnsemble (Selected)** | **3.32 B** | **0.8066** | **1.17 B / 15.94%** | **2.19 B / 0.7971** |
 
 ### Key Takeaways
-- **`SmartRealEstateEnsemble`** (CatBoost RMSE/MAE + LightGBM L2/L1 + XGBoost L2/L1 + ExtraTrees with GroupKFold OOF weights) beats the 10-feature Random Forest baseline across **every single fold and every single scope**: **+0.286** original-scale $R^2$ (`0.467` $\rightarrow$ `0.7535`), **-27.0%** MAE (`8.44B` $\rightarrow$ `6.16B`), **-32.0%** RMSE (`36.39B` $\rightarrow$ `24.75B`), and **$R^2 = 0.8066$** on the deployable residential scope (`area <= 225 m²`, `89.1%` market coverage).
+- **`SmartRealEstateEnsemble`** combines CatBoost, LightGBM, XGBoost, and ExtraTrees with OOF-optimized weights. On the full eligible holdout, it improves $R^2$ from `0.467` to `0.7535`, reduces MAE from `8.44B` to `6.16B`, and reduces RMSE from `36.39B` to `24.75B` compared with the 10-feature Random Forest baseline.

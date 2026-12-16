@@ -123,7 +123,7 @@ def main():
         st.caption(
             model.get(
                 'evaluation_protocol',
-                'Huấn luyện trên T8–T10, đánh giá độc lập trên T11 đã cách ly nhóm tài sản (0% trùng nhóm, 0% self-leakage).',
+                'Huấn luyện trên T8–T10 và đánh giá trên T11 với các nhóm tài sản được tách riêng.',
             )
         )
         st.markdown('**Bảng chính & Các phạm vi đối chiếu (Holdout độc lập Tháng 11, N = 2,220 tin mới):**')
