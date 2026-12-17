@@ -43,12 +43,15 @@ FIELDS = [
 # ==========
 # HELPERS
 # ==========
+# Nghỉ ngẫu nhiên trong khoảng [a, b] giây để giống thao tác người dùng thật, tránh bị chặn
 def sleep_rand(a_b):
     time.sleep(random.uniform(a_b[0], a_b[1]))
 
+# Tạo thư mục chứa file CSV đầu ra nếu chưa tồn tại
 def ensure_outdir():
     os.makedirs(os.path.dirname(OUTPUT_CSV), exist_ok=True)
 
+# Khởi tạo trình duyệt Chrome bằng undetected_chromedriver để hạn chế bị phát hiện bot
 def build_driver():
     options = uc.ChromeOptions()
     options.add_argument("--start-maximized")
@@ -62,11 +65,13 @@ def build_driver():
     driver = uc.Chrome(options=options)
     return driver
 
+# Ghi nối thêm các dòng dữ liệu vừa crawl vào OUTPUT_CSV
 def write_rows(rows):
     ensure_outdir()
     file_exists = os.path.exists(OUTPUT_CSV) and os.path.getsize(OUTPUT_CSV) > 0
     fields = FIELDS
     if file_exists:
+        # Nếu file đã có sẵn, kiểm tra cấu trúc cột phải khớp FIELDS và giữ nguyên thứ tự cột cũ
         with open(OUTPUT_CSV, 'r', encoding='utf-8-sig', newline='') as existing:
             header = next(csv.reader(existing))
         if len(header) != len(FIELDS) or set(header) != set(FIELDS):
@@ -81,6 +86,7 @@ def write_rows(rows):
 # ==========
 # MAIN
 # ==========
+# Hàm chính: duyệt luân phiên từng loại nhà và từng trang, mở chi tiết từng tin để lấy thông tin rồi lưu CSV
 def main():
     driver = build_driver()
 
@@ -90,6 +96,7 @@ def main():
         for i in range(START_I, END_I):
             all_data = []
 
+            # Chia vòng lặp luân phiên giữa các loại nhà để các trang được crawl đều nhau
             current_type = keys[i % len(keys)]
             current_link = property_types_links[current_type]
             current_page_num = i // len(keys) + 1
@@ -97,6 +104,7 @@ def main():
             list_url = f"{current_link}/p{current_page_num}?sortValue=8"
             print(f"\n=== i={i} | type={current_type} | page={current_page_num} ===")
 
+            # Mở trang danh sách tin đăng; nếu bị chuyển hướng thì tải lại
             driver.get(list_url)
             sleep_rand(DELAY_PAGE)
 
@@ -105,6 +113,7 @@ def main():
                 driver.get(list_url)
                 sleep_rand(DELAY_PAGE)
 
+            # Chờ phần tử hiển thị tổng số tin xuất hiện rồi đọc tổng số kết quả
             WebDriverWait(driver, 60).until(
                 ec.presence_of_element_located(
                     (By.CSS_SELECTOR, ".re__srp-total-count.js__srp-total-result")
@@ -121,6 +130,7 @@ def main():
                 print("⚠️ Cannot read result count, skip")
                 continue
 
+            # Nếu số trang hiện tại vượt quá tổng số trang có thật thì bỏ qua
             if math.ceil(num_results / PAGE_SIZE) < current_page_num:
                 print("✅ No more pages")
                 continue
@@ -130,16 +140,19 @@ def main():
                 print("⚠️ No cards found")
                 continue
 
+            # Duyệt từng tin trên trang hiện tại
             for j in range(min(PAGE_SIZE, len(cards))):
                 new_line = {k: None for k in FIELDS}
                 new_line["property_type"] = current_type
 
+                # Tìm lại danh sách card sau mỗi lần driver.back() vì DOM cũ đã mất hiệu lực
                 cards = driver.find_elements(By.CLASS_NAME, "re__card-info")
                 if j >= len(cards):
                     break
 
                 page_result = cards[j]
 
+                # Lấy khu vực (quận, tỉnh) hiển thị ngay trên thẻ danh sách
                 try:
                     new_line["location"] = page_result.find_elements(
                         By.CSS_SELECTOR, ".re__card-location > *"
@@ -147,6 +160,7 @@ def main():
                 except:
                     pass
 
+                # Cuộn tới tiêu đề tin và click để mở trang chi tiết
                 try:
                     link_el = page_result.find_element(By.CLASS_NAME, "re__card-title")
                     driver.execute_script(
@@ -160,12 +174,14 @@ def main():
                 sleep_rand(DELAY_DETAIL)
                 new_line["url"] = driver.current_url
 
+                # Nếu URL mở ra không đúng chuyên mục đang crawl thì quay lại và bỏ qua
                 if current_link not in new_line["url"]:
                     print("⚠️ Invalid URL, skip")
                     driver.back()
                     sleep_rand((1.0, 2.0))
                     continue
 
+                # Lấy tiêu đề và địa chỉ chi tiết của tin đăng
                 try:
                     new_line["title"] = driver.find_element(
                         By.CSS_SELECTOR,
@@ -182,6 +198,7 @@ def main():
                 except:
                     pass
 
+                # Đọc bảng thông số đặc điểm (giá, diện tích, số phòng, pháp lý, nội thất, hướng, mặt tiền...)
                 try:
                     specs = driver.find_elements(
                         By.CLASS_NAME, "re__pr-specs-content-item"
@@ -208,12 +225,14 @@ def main():
                 except:
                     pass
 
+                # Kiểm tra nhãn tin xác thực (1 = có xác thực, 0 = không)
                 try:
                     driver.find_element(By.CLASS_NAME, "re__pr-stick-listing-verified")
                     new_line["verified"] = 1
                 except:
                     new_line["verified"] = 0
 
+                # Cuộn dần xuống tối đa 8 lần để tải iframe bản đồ rồi tách toạ độ lat/lon
                 for _ in range(8):
                     try:
                         map_box = driver.find_element(
@@ -229,6 +248,7 @@ def main():
                         driver.execute_script("window.scrollBy(0, 550);")
                         sleep_rand(DELAY_SCROLL)
 
+                # Lấy ngày đăng tin
                 try:
                     new_line["date_of_posting"] = driver.find_element(
                         By.CSS_SELECTOR,
@@ -240,9 +260,11 @@ def main():
                 all_data.append(new_line)
                 print(f"  - got item {j+1}/{PAGE_SIZE}")
 
+                # Quay lại trang danh sách để xử lý tin tiếp theo
                 driver.back()
                 sleep_rand((1.2, 2.5))
 
+            # Ghi toàn bộ tin thu thập được trên trang hiện tại vào file CSV
             if all_data:
                 write_rows(all_data)
                 print(f"✅ wrote {len(all_data)} rows → {OUTPUT_CSV}")
@@ -250,6 +272,7 @@ def main():
             sleep_rand((3.0, 8.0))
 
     finally:
+        # Luôn đóng trình duyệt khi kết thúc hoặc gặp lỗi
         driver.quit()
         print("Driver quit.")
 

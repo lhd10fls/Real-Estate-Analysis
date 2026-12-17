@@ -31,14 +31,14 @@ VIETNAM_COORDINATE_BOUNDS = {
     "longitude": (102.0, 110.0),
 }
 
-
+# Hạ chữ thường, đổi đ thành d và bỏ dấu
 def normalize_text(value):
     if pd.isna(value):
         return ""
     text = unicodedata.normalize("NFD", str(value).lower().replace("đ", "d"))
     return "".join(char for char in text if unicodedata.category(char) != "Mn")
 
-
+# Hàm này nhận chuỗi và parse số kiểu Việt Nam
 def parse_number(value):
     if "," in value:
         value = value.replace(".", "").replace(",", ".")
@@ -50,7 +50,7 @@ def parse_number(value):
         return np.nan
     return number if np.isfinite(number) else np.nan
 
-
+# Tìm trong tiêu đề các giá tính bằng tỷ ví dụ: "5,2 tỷ" → [5.2]
 def title_billion_prices(title):
     normalized = normalize_text(title)
     prices = []
@@ -60,7 +60,7 @@ def title_billion_prices(title):
             prices.append(value)
     return prices
 
-
+# Tìm giá triệu đồng/m² trong tiêu đề, ví dụ "120tr/m2" hoặc "85 trieu/m2" → [120], [85]
 def title_unit_million_prices(title):
     """Extract explicit per-m2 million prices such as '120tr/m2' or '85 trieu/m2'."""
     normalized = normalize_text(title)
@@ -71,7 +71,7 @@ def title_unit_million_prices(title):
             prices.append(value)
     return prices
 
-
+# Sửa các giá trị raw_price bị sai sót, nếu dữ liệu title có vẻ đúng
 def review_and_correct_price_labels(df):
     """Correct only raw-million prices strongly corroborated by the title."""
     required = {"record_id", "raw__price", "price", "price_status", "title"}
@@ -92,15 +92,19 @@ def review_and_correct_price_labels(df):
         if not title_prices and not title_unit_prices:
             continue
 
+        # raw_amount là số trong giá thô. Với "5,2 triệu" thì raw_amount = 5.2. 
+        # Giá trong tiêu đề được coi là khớp nếu lệch ≤ 3% so với raw_amount
         raw_match = re.fullmatch(r"([\d.,]+)\s*trieu", raw_price)
         raw_amount = parse_number(raw_match.group(1)) if raw_match else np.nan
         matching_title_prices = []
         matching_unit_prices = []
         if np.isfinite(raw_amount) and raw_amount > 0:
+            # Các giá tỷ trong tiêu đề khớp với giá thô
             matching_title_prices = [
                 price for price in title_prices
                 if abs(price - raw_amount) / raw_amount <= PRICE_MATCH_TOLERANCE
             ]
+            # Các giá triệu/m² trong tiêu đề khớp với giá thô
             matching_unit_prices = [
                 price for price in title_unit_prices
                 if abs(price - raw_amount) / raw_amount <= PRICE_MATCH_TOLERANCE
@@ -110,6 +114,7 @@ def review_and_correct_price_labels(df):
         area_val = pd.to_numeric(pd.Series([row.get("area", np.nan)]), errors="coerce").iloc[0]
         corrected = False
         proposed_price = np.nan
+        # Nhánh 1: tiêu đề có đúng 1 giá "tỷ" khớp
         if len(matching_title_prices) == 1:
             corrected = True
             proposed_price = raw_amount
@@ -119,6 +124,8 @@ def review_and_correct_price_labels(df):
                 "Raw price is in million units, while the sole matching title "
                 "amount is in billion units."
             )
+
+        # Nhánh 2: tiêu đề có đúng 1 giá "triệu/m²" khớp và có diện tích
         elif len(matching_unit_prices) == 1 and np.isfinite(area_val) and area_val > 0:
             corrected = True
             proposed_price = raw_amount * area_val / 1000.0
@@ -128,6 +135,8 @@ def review_and_correct_price_labels(df):
                 "Raw price omitted '/m2' unit, while title explicitly states matching "
                 "million/m2 unit price; converted using listing area."
             )
+
+        # Nhánh 3: các trường hợp còn lại, không sửa
         elif not raw_match:
             reason = "Raw million-unit value is not a single unambiguous amount."
         elif len(matching_title_prices) > 1 or len(matching_unit_prices) > 1:
@@ -135,6 +144,7 @@ def review_and_correct_price_labels(df):
         else:
             reason = "Title does not corroborate the raw amount; manual review required."
 
+        # Ghi sổ kiểm toán
         audit_rows.append({
             "record_id": row["record_id"],
             "raw__price": row["raw__price"],
@@ -150,13 +160,15 @@ def review_and_correct_price_labels(df):
             "title": row["title"],
         })
 
+    # Tính lại cột phụ thuộc
+    # Giá đã đổi nên price_per_m2 và log_price phải tính lại cho khớp.
     if "price_per_m2" in cleaned.columns:
         cleaned["price_per_m2"] = cleaned["price"] * 1000 / cleaned["area"]
     if "log_price" in cleaned.columns:
         cleaned["log_price"] = np.log1p(cleaned["price"])
     return cleaned, pd.DataFrame(audit_rows)
 
-
+# Việc làm: giữ toạ độ nằm trong khung Việt Nam, đặt phần còn lại về NaN
 def clean_coordinates(df):
     """Keep complete numeric coordinates within a broad Vietnam bounding box."""
     required = {"latitude", "longitude"}
@@ -176,7 +188,7 @@ def clean_coordinates(df):
     cleaned["longitude"] = longitude.where(valid)
     return cleaned, int(invalid_complete.sum())
 
-
+# Chia dữ liệu theo thời gian, cắt bỏ tin trùng giữa hai tập, kiểm tra không rò rỉ, rồi lưu thành 3 cặp train/validation.
 def export_folds(cleaned):
     required = {
         TIME_COLUMN, "record_id", "price", "area", GROUP_COLUMN,
@@ -186,6 +198,7 @@ def export_folds(cleaned):
     if missing:
         raise ValueError(f"canonical_all.csv is missing fold columns: {sorted(missing)}")
 
+    # Giữ lại dòng đủ điều kiện
     eligible = filter_model_rows(cleaned)
     eligible = eligible.sort_values([TIME_COLUMN, "record_id"], kind="stable")
     eligible["_month"] = eligible[TIME_COLUMN].dt.month
@@ -203,8 +216,7 @@ def export_folds(cleaned):
         if train_full.empty or validation_raw.empty:
             raise ValueError(f"{name} has empty train or validation data")
 
-        # Strict group isolation: exclude validation rows whose candidate group
-        # already appeared in the training history.
+        # Hàm lấy danh sách mã có trong train, rồi xoá khỏi validation mọi tin có candidate_group_id đó.
         validation_full, shared_val_rows_removed, shared_groups_detected = (
             isolate_validation_groups(train_full, validation_raw, group_col=GROUP_COLUMN)
         )
